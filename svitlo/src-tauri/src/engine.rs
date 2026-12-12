@@ -5,7 +5,7 @@ use crate::state::{lock, AppState};
 use crate::{tray, view};
 use chrono::{Duration as CDuration, NaiveDate, Utc};
 use outage_core::notify::{self, ChangeKind, ScheduleChange};
-use outage_core::{compute_status, fmt_hm, fmt_intervals, now_kyiv};
+use outage_core::{fmt_hm, fmt_intervals, now_kyiv};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 
 /// Як часто перераховуємо стан (дешево: без мережі).
-const TICK: Duration = Duration::from_secs(20);
+const TICK: Duration = Duration::from_secs(5);
 const RETRY_AFTER_ERROR_MIN: i64 = 5;
 const RETRY_WITHOUT_TODAY_MIN: i64 = 2;
 
@@ -126,13 +126,11 @@ fn tick(app: &AppHandle, state: &Arc<AppState>) {
     }
 
     // сповіщення «за N хвилин»
-    let (configured, group, leads) = {
-        let s = lock(&state.settings);
-        (s.configured, s.group.clone(), s.leads.clone())
-    };
+    let settings = lock(&state.settings).clone();
+    let (configured, leads) = (settings.configured, settings.leads.clone());
     if configured && v.state != "unknown" {
         let days = lock(&state.schedules).clone();
-        let st = compute_status(&days, &group, now);
+        let st = view::status_for(state, &settings, &days, now);
         let due = {
             let mut n = lock(&state.notified);
             notify::due_notification(now, st.next_outage.map(|o| o.start), &leads, &mut n)
