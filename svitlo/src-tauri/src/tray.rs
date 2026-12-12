@@ -69,4 +69,12 @@ pub fn update(app: &AppHandle, state: &str, tooltip: &str) {
         }
         let _ = tray.set_tooltip(Some(tooltip));
     }
+    // значок вікна (панель завдань) теж показує стан: лампочка горить / погасла
+    if let Some(w) = app.get_webview_window("main") {
+        if let Ok(img) = Image::from_bytes(icon_for(state)) {
+            let _ = w.set_icon(img);
+        }
+        // заголовок вікна видно у віконці-підказці над кнопкою на панелі завдань
+        let _ = w.set_title(&format!("Світло · {tooltip}"));
+    }
 }
