@@ -1,3 +1,4 @@
+use crate::i18n::{t, Lang};
 use crate::state::AppState;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -26,15 +27,26 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Відкрити", true, None::<&str>)?;
-    let refresh = MenuItem::with_id(app, "refresh", "Перевірити графік зараз", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Вийти", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &refresh, &quit])?;
+fn make_menu(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {
+    let show = MenuItem::with_id(app, "show", t(lang, "tray.open"), true, None::<&str>)?;
+    let refresh = MenuItem::with_id(app, "refresh", t(lang, "tray.refresh"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", t(lang, "tray.quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&show, &refresh, &quit])
+}
+
+/// Перебудовує меню трея після зміни мови.
+pub fn set_lang(app: &AppHandle, lang: Lang) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), make_menu(app, lang)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+pub fn build(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
+    let menu = make_menu(app, lang)?;
 
     TrayIconBuilder::with_id("main")
         .icon(Image::from_bytes(ICON_UNKNOWN)?)
-        .tooltip("Світло")
+        .tooltip("Svitlo")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -74,7 +86,42 @@ pub fn update(app: &AppHandle, state: &str, tooltip: &str) {
         if let Ok(img) = Image::from_bytes(icon_for(state)) {
             let _ = w.set_icon(img);
         }
+        #[cfg(windows)]
+        set_taskbar_icon(&w, state);
         // заголовок вікна видно у віконці-підказці над кнопкою на панелі завдань
-        let _ = w.set_title(&format!("Світло · {tooltip}"));
+        let _ = w.set_title(&format!("Svitlo · {tooltip}"));
+    }
+}
+
+/// Кнопка на панелі завдань бере «велику» іконку вікна; `set_icon` міняє лише малу,
+/// тому надсилаємо WM_SETICON напряму (іконки створюємо один раз і кешуємо).
+#[cfg(windows)]
+fn set_taskbar_icon(w: &tauri::WebviewWindow, state: &str) {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL, WM_SETICON,
+    };
+
+    static ICONS: OnceLock<[isize; 3]> = OnceLock::new();
+    let icons = ICONS.get_or_init(|| {
+        let make = |bytes: &'static [u8]| unsafe {
+            CreateIconFromResourceEx(bytes.as_ptr(), bytes.len() as u32, 1, 0x0003_0000, 0, 0, 0) as isize
+        };
+        [make(ICON_ON), make(ICON_OFF), make(ICON_UNKNOWN)]
+    });
+    let idx = match state {
+        "on" => 0,
+        "off" => 1,
+        _ => 2,
+    };
+    let h = icons[idx];
+    if h == 0 {
+        return;
+    }
+    if let Ok(hwnd) = w.hwnd() {
+        unsafe {
+            SendMessageW(hwnd.0 as _, WM_SETICON, ICON_BIG as usize, h);
+            SendMessageW(hwnd.0 as _, WM_SETICON, ICON_SMALL as usize, h);
+        }
     }
 }
