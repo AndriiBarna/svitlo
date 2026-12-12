@@ -1,11 +1,12 @@
 //! Фоновий цикл: періодично завантажує графік, оновлює іконку в треї,
 //! надсилає сповіщення «за N хвилин» і «графік змінився».
 
+use crate::i18n::{f, t, Lang};
 use crate::state::{lock, AppState};
 use crate::{tray, view};
 use chrono::{Duration as CDuration, NaiveDate, Utc};
 use outage_core::notify::{self, ChangeKind, ScheduleChange};
-use outage_core::{fmt_hm, fmt_intervals, now_kyiv};
+use outage_core::{fmt_hm, fmt_intervals_or, now_kyiv};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -78,14 +79,14 @@ async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
             let today = now_kyiv().date();
             let old = lock(&state.schedules).clone();
             let merged = notify::merge_cache(&old, &fresh, today);
-            let (group, notify_changes) = {
+            let (group, notify_changes, lang) = {
                 let s = lock(&state.settings);
-                (s.group.clone(), s.notify_changes)
+                (s.group.clone(), s.notify_changes, s.lang)
             };
             // Перший запуск (кеш порожній) — не сповіщаємо, лише запам'ятовуємо.
             if !old.is_empty() && notify_changes && !group.is_empty() {
                 for ch in notify::diff_schedules(&old, &merged, &group, today) {
-                    send_change(app, &ch, today);
+                    send_change(app, lang, &ch, today);
                 }
             }
             *lock(&state.schedules) = merged;
@@ -108,13 +109,11 @@ async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
 fn tick(app: &AppHandle, state: &Arc<AppState>) {
     let now = now_kyiv();
     let v = view::build_at(state, now);
+    let settings = lock(&state.settings).clone();
+    let lang = settings.lang;
 
     // іконка + підказка — лише коли щось змінилось
-    let tip = if v.configured {
-        format!("{} — {}", v.headline, v.detail)
-    } else {
-        "Світло — налаштуйте адресу".to_string()
-    };
+    let tip = if v.configured { format!("{} — {}", v.headline, v.detail) } else { t(lang, "tip.setup") };
     let tip: String = tip.chars().take(120).collect();
     {
         let mut last = lock(&state.last_tray);
@@ -125,51 +124,82 @@ fn tick(app: &AppHandle, state: &Arc<AppState>) {
         }
     }
 
-    // сповіщення «за N хвилин»
-    let settings = lock(&state.settings).clone();
-    let (configured, leads) = (settings.configured, settings.leads.clone());
-    if configured && v.state != "unknown" {
+    if settings.configured && v.state != "unknown" {
         let days = lock(&state.schedules).clone();
         let st = view::status_for(state, &settings, &days, now);
+        let sound = if settings.sound.is_empty() { None } else { Some(settings.sound.as_str()) };
+        let hm = |t: chrono::NaiveDateTime| fmt_hm(chrono::Timelike::hour(&t) as u16 * 60 + chrono::Timelike::minute(&t) as u16);
+
+        // сповіщення «за N хвилин»
         let due = {
             let mut n = lock(&state.notified);
-            notify::due_notification(now, st.next_outage.map(|o| o.start), &leads, &mut n)
+            notify::due_notification(now, st.next_outage.map(|o| o.start), &settings.leads, &mut n)
         };
         if let (Some(d), Some(o)) = (due, st.next_outage) {
-            let hm = |t: chrono::NaiveDateTime| fmt_hm(chrono::Timelike::hour(&t) as u16 * 60 + chrono::Timelike::minute(&t) as u16);
-            let body = format!(
-                "Через {} ({}). Світло має повернутися {}.",
-                view::fmt_dur(d.minutes_left * 60),
-                hm(o.start),
-                hm(o.end)
+            let body = f(
+                lang,
+                "n.lead.body",
+                &[&view::fmt_dur(lang, d.minutes_left * 60), &hm(o.start), &hm(o.end)],
             );
-            send(app, "Скоро відключення світла", &body);
+            send(app, &t(lang, "n.lead.title"), &body, sound);
+        }
+
+        // сповіщення про початок / кінець відключення (лише при зміні стану, не при запуску)
+        let prev = lock(&state.last_power).replace(v.state.to_string());
+        if settings.notify_state {
+            match (prev.as_deref(), v.state) {
+                (Some("on"), "off") => {
+                    let body = match st.current_outage {
+                        Some(o) if !st.end_uncertain => f(
+                            lang,
+                            "n.start.body",
+                            &[&view::when_label(lang, o.end, now), &view::fmt_dur(lang, (o.end - now).num_seconds())],
+                        ),
+                        _ => t(lang, "n.start.body_uncertain"),
+                    };
+                    send(app, &t(lang, "n.start.title"), &body, sound);
+                }
+                (Some("off"), "on") => {
+                    let body = match st.next_outage {
+                        Some(o) => f(lang, "n.end.next", &[&view::when_label(lang, o.start, now)]),
+                        None => t(lang, "n.end.none"),
+                    };
+                    send(app, &t(lang, "n.end.title"), &body, None);
+                }
+                _ => {}
+            }
         }
     }
 
     let _ = app.emit("status", &v);
 }
 
-fn send_change(app: &AppHandle, ch: &ScheduleChange, today: NaiveDate) {
+fn send_change(app: &AppHandle, lang: Lang, ch: &ScheduleChange, today: NaiveDate) {
     let day = if ch.date == today {
-        "сьогодні".to_string()
+        t(lang, "day.today.lc")
     } else if ch.date == today + CDuration::days(1) {
-        "завтра".to_string()
+        t(lang, "day.tomorrow.lc")
     } else {
         ch.date.format("%d.%m").to_string()
     };
+    let none = t(lang, "no_outages");
     let (title, body) = match &ch.kind {
-        ChangeKind::Added => (format!("Опубліковано графік на {day}"), fmt_intervals(&ch.new)),
+        ChangeKind::Added => (f(lang, "n.added", &[&day]), fmt_intervals_or(&ch.new, &none)),
         ChangeKind::Modified { old } => (
-            format!("Графік на {day} змінено"),
-            format!("Було: {}\nСтало: {}", fmt_intervals(old), fmt_intervals(&ch.new)),
+            f(lang, "n.changed", &[&day]),
+            f(lang, "n.was_now", &[&fmt_intervals_or(old, &none), &fmt_intervals_or(&ch.new, &none)]),
         ),
     };
-    send(app, &title, &body);
+    send(app, &title, &body, None);
 }
 
-pub fn send(app: &AppHandle, title: &str, body: &str) {
-    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+/// Показує системне сповіщення. `sound` — ім'я звуку Windows (None — без звуку).
+pub fn send(app: &AppHandle, title: &str, body: &str, sound: Option<&str>) {
+    let mut b = app.notification().builder().title(title).body(body);
+    if let Some(snd) = sound {
+        b = b.sound(snd);
+    }
+    if let Err(e) = b.show() {
         eprintln!("[engine] сповіщення не показано: {e}");
     }
 }
