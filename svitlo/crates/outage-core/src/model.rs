@@ -7,6 +7,10 @@ pub const DEFAULT_GROUPS: [&str; 12] = [
     "1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2",
 ];
 
+/// Службова «тестова група»: відключення починається через 1,5 хвилини після вибору
+/// і триває 2 хвилини. Потрібна, щоб перевірити сповіщення та іконку без очікування графіка.
+pub const TEST_GROUP: &str = "TEST";
+
 /// Проміжок відключення в хвилинах від початку доби. `end` ≤ 1440 (24:00).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Interval {
@@ -58,4 +62,9 @@ pub fn is_group(s: &str) -> bool {
     matches!((parts.next(), parts.next(), parts.next()),
         (Some(a), Some(b), None) if !a.is_empty() && !b.is_empty()
             && a.chars().all(|c| c.is_ascii_digit()) && b.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Група, яку можна зберегти в налаштуваннях: справжня ("3.1") або тестова.
+pub fn is_selectable_group(s: &str) -> bool {
+    is_group(s) || s == TEST_GROUP
 }
