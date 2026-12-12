@@ -130,3 +130,6 @@ button.primary:hover { filter: brightness(1.05); }
 button:disabled { opacity: .55; cursor: default; }
 
 .error { background: color-mix(in srgb, var(--off) 12%, transparent); color: var(--off); border-radius: 9px; padding: 8px 12px; margin-top: 12px; font-size: 13px; }
+
+button.danger { color: #d64545; border-color: color-mix(in srgb, #d64545 45%, transparent); margin-top: 6px; }
+button.danger:hover { background: color-mix(in srgb, #d64545 12%, transparent); }
