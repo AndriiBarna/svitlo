@@ -1,4 +1,4 @@
-use outage_core::is_group;
+use outage_core::{is_selectable_group, TEST_GROUP};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -61,7 +61,7 @@ impl Settings {
         self.group = self.group.trim().to_string();
         self.building = self.building.trim().to_string();
         if self.mode == Mode::Manual {
-            if !is_group(&self.group) {
+            if !is_selectable_group(&self.group) {
                 return Err("Оберіть чергу (наприклад, 3.1)".into());
             }
             // у ручному режимі адреса не потрібна
@@ -73,6 +73,9 @@ impl Settings {
     }
 
     pub fn address_label(&self) -> String {
+        if self.group == TEST_GROUP {
+            return "Тестова група".to_string();
+        }
         match self.mode {
             Mode::Address => {
                 format!("{}, {} {}", self.city_name, self.street_name, self.building)
