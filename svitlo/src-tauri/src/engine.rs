@@ -2,11 +2,12 @@
 //! надсилає сповіщення «за N хвилин» і «графік змінився».
 
 use crate::i18n::{f, t, Lang};
+use crate::settings::{Mode, Region};
 use crate::state::{lock, AppState};
 use crate::{tray, view};
 use chrono::{Duration as CDuration, NaiveDate, Utc};
 use outage_core::notify::{self, ChangeKind, ScheduleChange};
-use outage_core::{fmt_hm, fmt_intervals_or, now_kyiv};
+use outage_core::{fmt_hm, fmt_intervals_or, is_group, now_kyiv};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -71,8 +72,17 @@ fn fetch_due(state: &AppState) -> bool {
 }
 
 async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
-    let client = state.client.clone();
-    let res = client.schedules().await;
+    let (client, toe) = (state.client.clone(), state.toe.clone());
+    let s = lock(&state.settings).clone();
+    let res = match s.region {
+        Region::Lviv => client.schedules().await,
+        Region::Ternopil => match (s.mode, s.city_id, s.street_id) {
+            (Mode::Address, Some(city), Some(street)) if !s.building.is_empty() && is_group(&s.group) => {
+                toe.schedules(city, street, &s.building, &s.group).await
+            }
+            _ => Err(outage_core::Error::Config(t(s.lang, "e.toe_addr"))),
+        },
+    };
     let now_utc = Utc::now();
     match res {
         Ok(fresh) => {
