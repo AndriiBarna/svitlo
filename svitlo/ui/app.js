@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 
 const DICT = {
   uk: {
+    region: "Область", region_lviv: "Львівська область", region_ternopil: "Тернопільська область",
     refresh: "Оновити", refresh_title: "Перевірити графік зараз", settings: "Налаштування",
     mode_address: "За адресою", mode_manual: "Вручну (черга)",
     city_label: "Населений пункт", city_label_opt: "Населений пункт (необов'язково)",
@@ -40,6 +41,7 @@ const DICT = {
     need_building: "Оберіть номер будинку", lead_range: "Вкажіть число хвилин від 1 до 720",
   },
   en: {
+    region: "Region", region_lviv: "Lviv region", region_ternopil: "Ternopil region",
     refresh: "Refresh", refresh_title: "Check the schedule now", settings: "Settings",
     mode_address: "By address", mode_manual: "Manual (group)",
     city_label: "Locality", city_label_opt: "Locality (optional)",
@@ -271,7 +273,7 @@ function render(v) {
 
   const chip = $("group-chip");
   chip.hidden = !v.configured || !v.group;
-  chip.textContent = v.group === "TEST" ? T("chip_test") : T("chip_group", v.group);
+  chip.textContent = v.group === "TEST" ? T("chip_test") : T("chip_group", v.group.replace("#", " "));
   $("address").textContent = v.configured ? v.address : "";
 
   // шкала доби
@@ -325,6 +327,7 @@ function render(v) {
 
 const cityLabel = (c) => (c.otg ? `${c.name} (${c.otg})` : c.name);
 let cities = [];
+let citiesRegion = "";
 let cityItems = [];
 let streetItems = [];
 let citiesLoading = false;
@@ -353,13 +356,28 @@ function setMode(mode) {
   $("city-label").textContent = T(mode === "address" ? "city_label" : "city_label_opt");
 }
 
+const region = () => (draft && draft.region) || "lviv";
+
+/** Тернопільщина: графік видається лише за адресою, тож ручний режим там недоступний. */
+function applyRegionUi() {
+  const r = region();
+  $("region").value = r;
+  $("mode-switch").hidden = r === "ternopil";
+  if (r === "ternopil" && draft.mode !== "address") setMode("address");
+}
+
 async function ensureCities() {
+  if (citiesRegion !== region()) {
+    cities = [];
+    cityItems = [];
+  }
   if (cities.length || citiesLoading) return;
   citiesLoading = true;
   citiesError = "";
   cityCombo.refresh();
   try {
-    cities = await invoke("list_cities");
+    citiesRegion = region();
+    cities = await invoke("list_cities", { region: citiesRegion });
     cityItems = cities.map((c) => ({ label: cityLabel(c), alt: c.name, data: c }));
   } catch (e) {
     citiesError = String(e);
@@ -393,13 +411,13 @@ function showResolved() {
   const b = buildings.get($("building").value);
   p.hidden = !b;
   if (b) {
-    p.textContent = T("resolved", b.group) + (b.ambiguous ? T("resolved_amb") : "");
+    p.textContent = T("resolved", b.group.replace("#", " ")) + (b.ambiguous ? T("resolved_amb") : "");
   }
 }
 
 async function loadStreets(cityId) {
   try {
-    const streets = await invoke("list_streets", { cityId });
+    const streets = await invoke("list_streets", { region: region(), cityId });
     const counts = new Map();
     streets.forEach((st) => counts.set(st.name, (counts.get(st.name) || 0) + 1));
     streetItems = streets.map((st) => ({
@@ -418,7 +436,7 @@ async function loadStreets(cityId) {
 
 async function loadBuildings(cityId, streetId, preselect) {
   try {
-    const list = await invoke("list_buildings", { cityId, streetId });
+    const list = await invoke("list_buildings", { region: region(), cityId, streetId });
     buildings = new Map(list.map((b) => [b.name, b]));
     const sel = $("building");
     sel.replaceChildren(new Option(T("pick_building"), ""));
@@ -491,6 +509,7 @@ async function openSettings() {
   $("notify-changes").checked = s.notifyChanges;
   $("autostart").checked = s.autostart;
   setMode(s.mode);
+  applyRegionUi();
   renderLeads();
 
   cityCombo.set("");
@@ -568,6 +587,7 @@ async function save() {
   draft.notifyState = $("notify-state").checked;
   draft.sound = $("sound").value;
   draft.lang = $("lang").value;
+  draft.region = $("region").value;
   if (draft.mode === "address") {
     if (!draft.cityId) return setError(T("need_city"));
     if (!draft.streetId) return setError(T("need_street"));
@@ -611,6 +631,17 @@ $("lang").addEventListener("change", async () => {
   const gsel = $("group");
   for (const o of gsel.options) if (o.value === "TEST") o.textContent = T("test_opt");
   resetBuildingsPlaceholder();
+});
+// зміна області: список населених пунктів інший, попередній вибір адреси скидаємо
+$("region").addEventListener("change", async () => {
+  setError("");
+  draft.region = $("region").value;
+  draft.cityId = null;
+  draft.cityName = "";
+  cityCombo.set("");
+  resetStreets();
+  applyRegionUi();
+  await ensureCities();
 });
 $("btn-refresh").onclick = async (ev) => {
   const b = ev.currentTarget;
