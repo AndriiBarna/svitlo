@@ -1,4 +1,5 @@
 use crate::engine;
+use crate::i18n::{f, t};
 use crate::settings::{Mode, Settings};
 use crate::state::{lock, AppState};
 use crate::view::{self, StatusView};
@@ -64,8 +65,33 @@ pub fn refresh_now(state: S<'_>) {
 }
 
 #[tauri::command]
-pub fn test_notification(app: AppHandle) {
-    engine::send(&app, "Світло — перевірка", "Сповіщення працюють.");
+pub fn test_notification(app: AppHandle, state: S<'_>) {
+    let (lang, sound) = {
+        let s = lock(&state.settings);
+        (s.lang, s.sound.clone())
+    };
+    let sound = if sound.is_empty() { None } else { Some(sound.as_str()) };
+    engine::send(&app, &t(lang, "n.test.title"), &t(lang, "n.test.body"), sound);
+}
+
+/// Запускає деінсталятор (лише в установленій версії) і закриває застосунок.
+#[tauri::command]
+pub fn uninstall_app(app: AppHandle, state: S<'_>) -> Result<(), String> {
+    let lang = lock(&state.settings).lang;
+    let exe = std::env::current_exe().map_err(|e| f(lang, "e.uninstall", &[&e.to_string()]))?;
+    let uninstaller = exe.parent().map(|d| d.join("uninstall.exe"));
+    match uninstaller {
+        Some(p) if p.exists() => {
+            // автозапуск вимикаємо тут; решту ключів реєстру прибирає сам деінсталятор
+            let _ = app.autolaunch().disable();
+            std::process::Command::new(&p)
+                .spawn()
+                .map_err(|e| f(lang, "e.uninstall", &[&e.to_string()]))?;
+            app.exit(0);
+            Ok(())
+        }
+        _ => Err(t(lang, "e.uninstall_na")),
+    }
 }
 
 #[tauri::command]
@@ -75,13 +101,14 @@ pub async fn save_settings(
     settings: Settings,
 ) -> Result<StatusView, String> {
     let mut s = settings;
+    let lang = s.lang;
     s.sanitize()?;
 
     if s.mode == Mode::Address {
-        let city = s.city_id.ok_or("Оберіть населений пункт")?;
-        let street = s.street_id.ok_or("Оберіть вулицю")?;
+        let city = s.city_id.ok_or(t(lang, "e.pick_city"))?;
+        let street = s.street_id.ok_or(t(lang, "e.pick_street"))?;
         if s.building.is_empty() {
-            return Err("Оберіть номер будинку".into());
+            return Err(t(lang, "e.pick_building"));
         }
         let client = state.client.clone();
         match client.buildings(city, street).await {
@@ -89,7 +116,7 @@ pub async fn save_settings(
                 let b = list
                     .into_iter()
                     .find(|b| b.name == s.building)
-                    .ok_or("Такого будинку немає у списку")?;
+                    .ok_or(t(lang, "e.no_building"))?;
                 s.group = b.group;
             }
             Err(e) => {
@@ -103,13 +130,13 @@ pub async fn save_settings(
                 if same {
                     s.group = prev.group;
                 } else {
-                    return Err(format!("Не вдалося визначити чергу за адресою: {e}"));
+                    return Err(f(lang, "e.group_by_addr", &[&e.to_string()]));
                 }
             }
         }
     }
     if !is_selectable_group(&s.group) {
-        return Err("Не вдалося визначити чергу".into());
+        return Err(t(lang, "e.group"));
     }
     s.configured = true;
 
@@ -127,6 +154,8 @@ pub async fn save_settings(
     *lock(&state.settings) = s;
     state.save_settings();
     lock(&state.notified).clear(); // нові пороги мають право спрацювати
+    *lock(&state.last_power) = None; // новий вибір — без «хибних» сповіщень про зміну стану
+    crate::tray::set_lang(&app, lang);
     *lock(&state.test_run) = None; // тестова група стартує заново від моменту збереження
     state.force_fetch.store(true, Ordering::SeqCst);
     state.wake.notify_one();
