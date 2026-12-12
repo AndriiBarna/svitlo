@@ -47,6 +47,21 @@ pub fn due_notification(
     Some(DueNotification { outage_start: start, minutes_left: ((secs + 59) / 60).max(1) })
 }
 
+/// Позначає як уже відправлені пороги, вікно яких відкрилося ще до `now`
+/// (використовується для тестової групи, щоб не було «каскаду» одразу після вибору).
+pub fn mark_elapsed_leads(
+    outage_start: NaiveDateTime,
+    leads_min: &[u32],
+    now: NaiveDateTime,
+    notified: &mut Notified,
+) {
+    for l in leads_min {
+        if *l > 0 && now >= outage_start - Duration::minutes(*l as i64) {
+            notified.insert((outage_start, *l));
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChangeKind {
     /// З'явився графік на дату, якої раніше не було (наприклад, на завтра).
