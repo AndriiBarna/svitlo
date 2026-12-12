@@ -1,8 +1,11 @@
 use crate::settings::Settings;
 use chrono::{DateTime, NaiveDateTime, Utc};
+use crate::settings::Region;
 use outage_core::api::{City, Client};
+use outage_core::toe::ToeClient;
 use outage_core::notify::Notified;
 use outage_core::{DaySchedule, Outage};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
@@ -25,11 +28,12 @@ pub struct FetchInfo {
 pub struct AppState {
     pub dir: PathBuf,
     pub client: Client,
+    pub toe: ToeClient,
     pub settings: Mutex<Settings>,
     pub schedules: Mutex<Vec<DaySchedule>>,
     pub notified: Mutex<Notified>,
     pub fetch: Mutex<FetchInfo>,
-    pub cities: Mutex<Option<Vec<City>>>,
+    pub cities: Mutex<HashMap<Region, Vec<City>>>,
     /// Відключення тестової групи (створюється при першому розрахунку після вибору групи).
     pub test_run: Mutex<Option<Outage>>,
     /// Попередній стан живлення ("on"/"off") — щоб сповіщати лише про зміну.
@@ -48,12 +52,13 @@ impl AppState {
         let schedules: Vec<DaySchedule> = read_json(&dir.join("schedules.json")).unwrap_or_default();
         Ok(Self {
             client: Client::new()?,
+            toe: ToeClient::new()?,
             dir,
             settings: Mutex::new(settings),
             schedules: Mutex::new(schedules),
             notified: Mutex::new(Notified::new()),
             fetch: Mutex::new(FetchInfo::default()),
-            cities: Mutex::new(None),
+            cities: Mutex::new(HashMap::new()),
             test_run: Mutex::new(None),
             last_power: Mutex::new(None),
             last_tray: Mutex::new(None),
