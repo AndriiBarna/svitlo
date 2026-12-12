@@ -1,9 +1,10 @@
 use crate::engine;
 use crate::i18n::{f, t};
-use crate::settings::{Mode, Settings};
+use crate::settings::{Mode, Region, Settings};
 use crate::state::{lock, AppState};
 use crate::view::{self, StatusView};
-use outage_core::api::{Building, City, Street};
+use outage_core::api::{Building, City, Client, Street};
+use outage_core::toe::ToeClient;
 use outage_core::{is_group, is_selectable_group, DEFAULT_GROUPS, TEST_GROUP};
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
@@ -13,27 +14,54 @@ use tauri_plugin_autostart::ManagerExt as _;
 
 type S<'a> = State<'a, Arc<AppState>>;
 
+async fn buildings_for(
+    lviv: Client,
+    toe: ToeClient,
+    region: Region,
+    city_id: i64,
+    street_id: i64,
+) -> outage_core::Result<Vec<Building>> {
+    match region {
+        Region::Lviv => lviv.buildings(city_id, street_id).await,
+        Region::Ternopil => toe.buildings(city_id, street_id).await,
+    }
+}
+
 #[tauri::command]
-pub async fn list_cities(state: S<'_>) -> Result<Vec<City>, String> {
-    if let Some(c) = lock(&state.cities).clone() {
+pub async fn list_cities(state: S<'_>, region: Region) -> Result<Vec<City>, String> {
+    if let Some(c) = lock(&state.cities).get(&region).cloned() {
         return Ok(c);
     }
-    let client = state.client.clone();
-    let cities = client.cities().await.map_err(|e| e.to_string())?;
-    *lock(&state.cities) = Some(cities.clone());
+    let (lviv, toe) = (state.client.clone(), state.toe.clone());
+    let cities = match region {
+        Region::Lviv => lviv.cities().await,
+        Region::Ternopil => toe.cities().await,
+    }
+    .map_err(|e| e.to_string())?;
+    lock(&state.cities).insert(region, cities.clone());
     Ok(cities)
 }
 
 #[tauri::command]
-pub async fn list_streets(state: S<'_>, city_id: i64) -> Result<Vec<Street>, String> {
-    let client = state.client.clone();
-    client.streets(city_id).await.map_err(|e| e.to_string())
+pub async fn list_streets(state: S<'_>, region: Region, city_id: i64) -> Result<Vec<Street>, String> {
+    let (lviv, toe) = (state.client.clone(), state.toe.clone());
+    match region {
+        Region::Lviv => lviv.streets(city_id).await,
+        Region::Ternopil => toe.streets(city_id).await,
+    }
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn list_buildings(state: S<'_>, city_id: i64, street_id: i64) -> Result<Vec<Building>, String> {
-    let client = state.client.clone();
-    client.buildings(city_id, street_id).await.map_err(|e| e.to_string())
+pub async fn list_buildings(
+    state: S<'_>,
+    region: Region,
+    city_id: i64,
+    street_id: i64,
+) -> Result<Vec<Building>, String> {
+    buildings_for(state.client.clone(), state.toe.clone(), region, city_id, street_id)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Список черг для ручного вибору: типові + ті, що реально є в завантаженому графіку.
@@ -110,8 +138,7 @@ pub async fn save_settings(
         if s.building.is_empty() {
             return Err(t(lang, "e.pick_building"));
         }
-        let client = state.client.clone();
-        match client.buildings(city, street).await {
+        match buildings_for(state.client.clone(), state.toe.clone(), s.region, city, street).await {
             Ok(list) => {
                 let b = list
                     .into_iter()
@@ -151,8 +178,20 @@ pub async fn save_settings(
         let _ = al.disable();
     }
 
+    // У Тернопільській області кеш графіка належить конкретній адресі/групі: при зміні скидаємо його,
+    // щоб не показувати чужі дані й не сповіщати про «новий графік».
+    let clear_cache = {
+        let p = lock(&state.settings);
+        (p.region != s.region)
+            || (s.region == Region::Ternopil
+                && (p.group != s.group || p.city_id != s.city_id || p.street_id != s.street_id || p.building != s.building))
+    };
     *lock(&state.settings) = s;
     state.save_settings();
+    if clear_cache {
+        lock(&state.schedules).clear();
+        state.save_schedules();
+    }
     lock(&state.notified).clear(); // нові пороги мають право спрацювати
     *lock(&state.last_power) = None; // новий вибір — без «хибних» сповіщень про зміну стану
     crate::tray::set_lang(&app, lang);
