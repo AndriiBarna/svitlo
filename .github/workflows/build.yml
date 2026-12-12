@@ -1,0 +1,45 @@
+name: Build (Windows)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: svitlo
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: svitlo
+      - name: Core tests (parser, status, notifications)
+        run: cargo test -p outage-core
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: svitlo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build installer (Tauri 2, NSIS)
+        run: npx --yes @tauri-apps/cli@2 build
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: svitlo-windows
+          path: |
+            svitlo/target/release/bundle/nsis/*.exe
+            svitlo/target/release/svitlo.exe
