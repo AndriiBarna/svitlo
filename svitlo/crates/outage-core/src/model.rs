@@ -61,8 +61,15 @@ pub fn normalize(mut v: Vec<Interval>) -> Vec<Interval> {
     out
 }
 
-/// Чи схоже значення на номер групи ("3.1"). Відсіює "Не входить", "6 (48.6Гц)" тощо.
+/// Чи схоже значення на номер групи ("3.1"; у Тернопільській області буває й "6.1#Пд").
+/// Відсіює "Не входить", "6 (48.6Гц)" тощо.
 pub fn is_group(s: &str) -> bool {
+    let (s, suffix) = match s.split_once('#') {
+        Some((base, suf)) if !suf.trim().is_empty() => (base, Some(suf)),
+        Some(_) => return false,
+        None => (s, None),
+    };
+    let _ = suffix;
     let mut parts = s.split('.');
     matches!((parts.next(), parts.next(), parts.next()),
         (Some(a), Some(b), None) if !a.is_empty() && !b.is_empty()
