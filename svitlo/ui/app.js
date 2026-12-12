@@ -3,6 +3,137 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
+/* ============ власний випадаючий список (datalist у WebView2 ненадійний) ============ */
+
+document.head.appendChild(
+  Object.assign(document.createElement("style"), {
+    textContent: `
+.combo{position:relative}
+.combo ul{position:absolute;z-index:20;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;max-height:230px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.combo li{padding:7px 9px;border-radius:6px;cursor:pointer}
+.combo li.active,.combo li:hover{background:var(--track)}
+.combo li.empty{color:var(--muted);cursor:default}
+.combo li.empty:hover{background:transparent}`,
+  })
+);
+document.querySelectorAll("datalist").forEach((d) => d.remove());
+
+/**
+ * items(): [{label, alt?, data}]; onPick(item); onEdit() — користувач змінює текст (скидає попередній вибір).
+ * Повертає { set(label), refresh() }.
+ */
+function makeCombo(input, { items, emptyText, onPick, onEdit, onFocus }) {
+  input.removeAttribute("list");
+  const box = document.createElement("div");
+  box.className = "combo";
+  input.parentNode.insertBefore(box, input);
+  box.appendChild(input);
+  const ul = document.createElement("ul");
+  ul.hidden = true;
+  box.appendChild(ul);
+
+  const norm = (t) => t.trim().toLowerCase();
+  let shown = [];
+  let active = -1;
+  let picked = false;
+
+  const close = () => {
+    ul.hidden = true;
+    active = -1;
+  };
+  const pick = (it) => {
+    input.value = it.label;
+    picked = true;
+    close();
+    onPick(it);
+  };
+  const render = () => {
+    const q = norm(input.value);
+    const all = items();
+    const starts = [];
+    const inc = [];
+    for (const it of all) {
+      const l = norm(it.label);
+      if (!q || l.startsWith(q)) starts.push(it);
+      else if (l.includes(q)) inc.push(it);
+    }
+    shown = starts.concat(inc).slice(0, 60);
+    ul.replaceChildren();
+    if (shown.length === 0) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = all.length ? "Нічого не знайдено" : emptyText();
+      ul.appendChild(li);
+    }
+    for (const it of shown) {
+      const li = document.createElement("li");
+      li.textContent = it.label;
+      li.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        pick(it);
+      });
+      ul.appendChild(li);
+    }
+    ul.hidden = input.disabled || document.activeElement !== input;
+    active = -1;
+  };
+  const setActive = (i) => {
+    const lis = [...ul.querySelectorAll("li:not(.empty)")];
+    lis.forEach((l) => l.classList.remove("active"));
+    active = Math.max(0, Math.min(i, lis.length - 1));
+    if (lis[active]) {
+      lis[active].classList.add("active");
+      lis[active].scrollIntoView({ block: "nearest" });
+    }
+  };
+
+  input.addEventListener("focus", () => {
+    if (onFocus) onFocus();
+    render();
+  });
+  input.addEventListener("input", () => {
+    picked = false;
+    onEdit();
+    render();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (ul.hidden) render();
+      setActive(active + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive(active - 1);
+    } else if (e.key === "Enter") {
+      const it = shown[active >= 0 ? active : 0];
+      if (it && !ul.hidden) {
+        e.preventDefault();
+        pick(it);
+      }
+    } else if (e.key === "Escape") {
+      close();
+    }
+  });
+  input.addEventListener("blur", () => {
+    // повна назва без вибору зі списку («Львів») — приймаємо, якщо збіг єдиний
+    if (!picked && input.value.trim()) {
+      const q = norm(input.value);
+      const exact = items().filter((it) => norm(it.label) === q || (it.alt && norm(it.alt) === q));
+      if (exact.length === 1) pick(exact[0]);
+    }
+    close();
+  });
+
+  return {
+    set(label) {
+      input.value = label;
+      picked = !!label;
+      close();
+    },
+    refresh: render,
+  };
+}
+
 /* ============ головний екран ============ */
 
 function pill(text, cls) {
@@ -108,8 +239,10 @@ function render(v) {
 
 const cityLabel = (c) => (c.otg ? `${c.name} (${c.otg})` : c.name);
 let cities = [];
-const cityByLabel = new Map();
-const streetByLabel = new Map();
+let cityItems = [];
+let streetItems = [];
+let citiesLoading = false;
+let citiesError = "";
 let buildings = new Map(); // назва -> {name, group, ambiguous}
 let draft = null;
 
@@ -135,37 +268,28 @@ function setMode(mode) {
 }
 
 async function ensureCities() {
-  if (cities.length) return;
-  $("city").placeholder = "Завантажую список…";
+  if (cities.length || citiesLoading) return;
+  citiesLoading = true;
+  citiesError = "";
+  cityCombo.refresh();
   try {
     cities = await invoke("list_cities");
+    cityItems = cities.map((c) => ({ label: cityLabel(c), alt: c.name, data: c }));
   } catch (e) {
-    setError("Не вдалося завантажити список населених пунктів: " + e);
-    $("city").placeholder = "Почніть вводити назву";
-    return;
+    citiesError = String(e);
+  } finally {
+    citiesLoading = false;
+    cityCombo.refresh();
   }
-  const dl = $("city-list");
-  const frag = document.createDocumentFragment();
-  cityByLabel.clear();
-  for (const c of cities) {
-    const label = cityLabel(c);
-    cityByLabel.set(label, c);
-    const o = document.createElement("option");
-    o.value = label;
-    frag.appendChild(o);
-  }
-  dl.replaceChildren(frag);
-  $("city").placeholder = "Почніть вводити назву, напр. Львів";
 }
 
 function resetStreets() {
   draft.streetId = null;
   draft.streetName = "";
   draft.building = "";
-  $("street").value = "";
+  streetCombo.set("");
   $("street").disabled = true;
-  $("street-list").replaceChildren();
-  streetByLabel.clear();
+  streetItems = [];
   resetBuildings();
 }
 
@@ -192,18 +316,13 @@ function showResolved() {
 async function loadStreets(cityId) {
   try {
     const streets = await invoke("list_streets", { cityId });
-    const frag = document.createDocumentFragment();
-    streetByLabel.clear();
     const counts = new Map();
-    streets.forEach((s) => counts.set(s.name, (counts.get(s.name) || 0) + 1));
-    for (const s of streets) {
-      const label = counts.get(s.name) > 1 ? `${s.name} [${s.id}]` : s.name;
-      streetByLabel.set(label, s);
-      const o = document.createElement("option");
-      o.value = label;
-      frag.appendChild(o);
-    }
-    $("street-list").replaceChildren(frag);
+    streets.forEach((st) => counts.set(st.name, (counts.get(st.name) || 0) + 1));
+    streetItems = streets.map((st) => ({
+      label: counts.get(st.name) > 1 ? `${st.name} [${st.id}]` : st.name,
+      alt: st.name,
+      data: st,
+    }));
     $("street").disabled = false;
     if (streets.length === 0) {
       setError("Для цього населеного пункту в базі немає вулиць — оберіть режим «Вручну (черга)».");
@@ -276,59 +395,70 @@ async function openSettings() {
   setMode(s.mode);
   renderLeads();
 
-  $("city").value = "";
+  cityCombo.set("");
   resetStreets();
   await ensureCities();
   if (s.cityId) {
     const c = cities.find((x) => x.id === s.cityId);
-    $("city").value = c ? cityLabel(c) : s.cityName;
+    cityCombo.set(c ? cityLabel(c) : s.cityName);
     if (s.mode === "address") {
       await loadStreets(s.cityId);
       if (s.streetId) {
-        const entry = [...streetByLabel.entries()].find(([, st]) => st.id === s.streetId);
+        const entry = streetItems.find((it) => it.data.id === s.streetId);
         if (entry) {
-          $("street").value = entry[0];
+          streetCombo.set(entry.label);
           draft.streetId = s.streetId;
-          draft.streetName = entry[1].name;
+          draft.streetName = entry.data.name;
           await loadBuildings(s.cityId, s.streetId, s.building);
         }
       }
     }
   } else if (s.cityName) {
-    $("city").value = s.cityName;
+    cityCombo.set(s.cityName);
   }
 }
 
-async function onCityInput() {
-  const c = cityByLabel.get($("city").value);
-  setError("");
-  if (!c) {
+const cityCombo = makeCombo($("city"), {
+  items: () => cityItems,
+  emptyText: () =>
+    citiesLoading
+      ? "Завантажую список…"
+      : citiesError
+      ? "Не вдалося завантажити список: " + citiesError + " (клацніть у поле, щоб повторити)"
+      : "Список порожній",
+  onFocus: () => {
+    if (!cities.length && !citiesLoading) ensureCities();
+  },
+  onEdit: () => {
+    setError("");
     draft.cityId = null;
     draft.cityName = $("city").value.trim();
     resetStreets();
-    return;
-  }
-  if (draft.cityId === c.id) return;
-  draft.cityId = c.id;
-  draft.cityName = c.name;
-  resetStreets();
-  if (draft.mode === "address") await loadStreets(c.id);
-}
+  },
+  onPick: async (it) => {
+    setError("");
+    draft.cityId = it.data.id;
+    draft.cityName = it.data.name;
+    resetStreets();
+    if (draft.mode === "address") await loadStreets(it.data.id);
+  },
+});
 
-async function onStreetInput() {
-  const s = streetByLabel.get($("street").value);
-  setError("");
-  if (!s) {
-    resetBuildings();
+const streetCombo = makeCombo($("street"), {
+  items: () => streetItems,
+  emptyText: () => "Немає вулиць",
+  onEdit: () => {
+    setError("");
     draft.streetId = null;
-    return;
-  }
-  if (draft.streetId === s.id) return;
-  draft.streetId = s.id;
-  draft.streetName = s.name;
-  resetBuildings();
-  await loadBuildings(draft.cityId, s.id, null);
-}
+    resetBuildings();
+  },
+  onPick: async (it) => {
+    draft.streetId = it.data.id;
+    draft.streetName = it.data.name;
+    resetBuildings();
+    await loadBuildings(draft.cityId, it.data.id, null);
+  },
+});
 
 async function save() {
   setError("");
@@ -372,8 +502,6 @@ document.querySelectorAll("#mode-switch button").forEach((b) => {
     if (b.dataset.mode === "address" && draft.cityId && $("street").disabled) await loadStreets(draft.cityId);
   };
 });
-$("city").addEventListener("input", onCityInput);
-$("street").addEventListener("input", onStreetInput);
 $("building").addEventListener("change", () => {
   draft.building = $("building").value;
   showResolved();
