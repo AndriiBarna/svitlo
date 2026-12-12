@@ -36,40 +36,65 @@ pub struct Building {
     pub ambiguous: bool,
 }
 
+/// API Platform віддає або JSON-LD (`{"hydra:member": [...]}`), або простий масив —
+/// залежно від заголовка Accept. Розуміємо обидва формати.
 #[derive(Deserialize)]
-struct Hydra<T> {
-    #[serde(rename = "hydra:member")]
-    member: Vec<T>,
+#[serde(untagged)]
+enum Collection<T> {
+    Plain(Vec<T>),
+    Hydra {
+        #[serde(rename = "hydra:member")]
+        member: Vec<T>,
+    },
 }
 
-#[derive(Deserialize)]
+impl<T> Collection<T> {
+    fn into_vec(self) -> Vec<T> {
+        match self {
+            Collection::Plain(v) => v,
+            Collection::Hydra { member } => member,
+        }
+    }
+}
+
+fn parse_collection<T: serde::de::DeserializeOwned>(json: &str) -> Result<Vec<T>> {
+    serde_json::from_str::<Collection<T>>(json)
+        .map(Collection::into_vec)
+        .map_err(|e| Error::Parse(format!("неочікувана відповідь сервера ({e}); початок: {}", head(json))))
+}
+
+fn head(s: &str) -> String {
+    s.chars().take(120).collect()
+}
+
+#[derive(Deserialize, Debug)]
 struct RawCity {
     id: i64,
     name: String,
     otg: Option<RawOtg>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 struct RawOtg {
     name: String,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 struct RawStreet {
     id: i64,
     name: String,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 pub(crate) struct RawAccount {
     #[serde(rename = "buildingName")]
     building_name: String,
     #[serde(rename = "chergGpv")]
     cherg_gpv: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 struct RawMenu {
     #[serde(rename = "menuItems", default)]
     menu_items: Vec<RawMenuItem>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 struct RawMenuItem {
     name: String,
     #[serde(rename = "rawHtml")]
@@ -107,8 +132,7 @@ pub(crate) fn aggregate_buildings(accounts: Vec<RawAccount>) -> Vec<Building> {
 }
 
 pub(crate) fn parse_menu_response(json: &str) -> Result<Vec<DaySchedule>> {
-    let menus: Hydra<RawMenu> = serde_json::from_str(json).map_err(|e| Error::Parse(e.to_string()))?;
-    let menu = menus.member.into_iter().next().ok_or(Error::Empty)?;
+    let menu = parse_collection::<RawMenu>(json)?.into_iter().next().ok_or(Error::Empty)?;
     let mut days = Vec::new();
     for item in menu.menu_items {
         if !(item.name.eq_ignore_ascii_case("today") || item.name.eq_ignore_ascii_case("tomorrow")) {
@@ -138,7 +162,13 @@ impl Client {
     }
 
     pub fn with_base(power_api: &str, loe_api: &str) -> Result<Self> {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(
+            reqwest::header::ACCEPT,
+            reqwest::header::HeaderValue::from_static("application/ld+json, application/json;q=0.9, */*;q=0.8"),
+        );
         let http = reqwest::Client::builder()
+            .default_headers(headers)
             .user_agent("SvitloTracker/0.1 (+personal outage reminder)")
             .timeout(Duration::from_secs(20))
             .build()?;
@@ -151,9 +181,7 @@ impl Client {
 
     pub async fn cities(&self) -> Result<Vec<City>> {
         let txt = self.get_text(&format!("{}/pw_cities?pagination=false", self.power_api)).await?;
-        let raw: Hydra<RawCity> = serde_json::from_str(&txt).map_err(|e| Error::Parse(e.to_string()))?;
-        let mut v: Vec<City> = raw
-            .member
+        let mut v: Vec<City> = parse_collection::<RawCity>(&txt)?
             .into_iter()
             .map(|c| City { id: c.id, name: c.name, otg: c.otg.map(|o| o.name).unwrap_or_default() })
             .collect();
@@ -165,8 +193,10 @@ impl Client {
         let txt = self
             .get_text(&format!("{}/pw_streets?pagination=false&city.id={}", self.power_api, city_id))
             .await?;
-        let raw: Hydra<RawStreet> = serde_json::from_str(&txt).map_err(|e| Error::Parse(e.to_string()))?;
-        let mut v: Vec<Street> = raw.member.into_iter().map(|s| Street { id: s.id, name: s.name }).collect();
+        let mut v: Vec<Street> = parse_collection::<RawStreet>(&txt)?
+            .into_iter()
+            .map(|s| Street { id: s.id, name: s.name })
+            .collect();
         v.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(v)
     }
@@ -178,8 +208,7 @@ impl Client {
                 self.power_api, city_id, street_id
             ))
             .await?;
-        let raw: Hydra<RawAccount> = serde_json::from_str(&txt).map_err(|e| Error::Parse(e.to_string()))?;
-        Ok(aggregate_buildings(raw.member))
+        Ok(aggregate_buildings(parse_collection::<RawAccount>(&txt)?))
     }
 
     /// Графіки на сьогодні та (якщо опублікований) завтра.
@@ -207,8 +236,7 @@ mod tests {
           {"id":5003,"buildingName":"2","chergGpv":"Не входить"},
           {"id":5004,"buildingName":"3","chergGpv":null}
         ]}"#;
-        let raw: Hydra<RawAccount> = serde_json::from_str(json).unwrap();
-        let b = aggregate_buildings(raw.member);
+        let b = aggregate_buildings(parse_collection::<RawAccount>(json).unwrap());
         let names: Vec<_> = b.iter().map(|x| x.name.as_str()).collect();
         assert_eq!(names, vec!["9", "11-А", "27"]); // природне сортування, сміття відкинуто
         assert_eq!(b[0].group, "3.2");
@@ -240,6 +268,30 @@ mod tests {
             r#"{"hydra:member":[{"menuItems":[{"name":"Today","rawHtml":"<p>нова верстка</p>"}]}]}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn collections_accept_both_hydra_and_plain_array() {
+        let hydra = r#"{"@context":"/api/contexts/PwCity","hydra:totalItems":2,"hydra:member":[
+            {"@id":"/api/pw_cities/1","id":1,"name":"Броди","codeOtg":"X","otg":{"@id":"/api/pw_otgs/9","name":"Бродівська"}},
+            {"id":693,"name":"Львів","otg":null}]}"#;
+        let plain = r#"[{"id":1,"name":"Броди","otg":{"name":"Бродівська"}},{"id":693,"name":"Львів"}]"#;
+        for json in [hydra, plain] {
+            let v = parse_collection::<RawCity>(json).unwrap();
+            assert_eq!(v.len(), 2);
+            assert_eq!(v[0].name, "Броди");
+            assert_eq!(v[0].otg.as_ref().map(|o| o.name.as_str()), Some("Бродівська"));
+            assert_eq!(v[1].id, 693);
+        }
+        let e = parse_collection::<RawCity>("<html>blocked</html>").unwrap_err().to_string();
+        assert!(e.contains("<html>"), "{e}");
+    }
+
+    #[test]
+    fn plain_menu_response_also_works() {
+        let today = crate::parse::FIXTURE_TODAY.replace('"', "\\\"").replace('\n', "\\n");
+        let json = format!(r#"[{{"menuItems":[{{"name":"Today","rawHtml":"{today}"}}]}}]"#);
+        assert_eq!(parse_menu_response(&json).unwrap().len(), 1);
     }
 
     #[test]
