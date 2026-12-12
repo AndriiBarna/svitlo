@@ -3,6 +3,92 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
+/* ============ мови ============ */
+
+const DICT = {
+  uk: {
+    refresh: "Оновити", refresh_title: "Перевірити графік зараз", settings: "Налаштування",
+    mode_address: "За адресою", mode_manual: "Вручну (черга)",
+    city_label: "Населений пункт", city_label_opt: "Населений пункт (необов'язково)",
+    city_ph: "Почніть вводити назву, напр. Львів", street: "Вулиця", street_ph: "Почніть вводити назву",
+    building: "Будинок", group_label: "Черга (група відключень)",
+    notif_h: "Сповіщення про відключення", leads_hint: "За скільки хвилин до відключення нагадувати:",
+    min_ph: "хв", add: "Додати", test_notif: "Перевірити сповіщення",
+    notify_state: "Сповіщати про початок і кінець відключення", sound: "Звук сповіщень про відключення",
+    check_h: "Перевірка графіка", check_every: "Перевіряти зміни кожні",
+    i15: "15 хвилин", i30: "30 хвилин", i60: "1 годину", i120: "2 години", i180: "3 години",
+    notify_changes: "Сповіщати, коли графік змінився", autostart: "Запускати разом з Windows",
+    app_h: "Застосунок", language: "Мова", uninstall: "Видалити програму…",
+    uninstall_confirm: "Видалити Svitlo з комп'ютера? Застосунок закриється, а деінсталятор також приб'є записи в реєстрі.",
+    cancel: "Скасувати", save: "Зберегти",
+    snd_: "Без звуку", snd_Default: "Стандартний Windows", snd_IM: "Повідомлення (IM)", snd_Mail: "Пошта",
+    snd_Reminder: "Нагадування", snd_SMS: "SMS", snd_Alarm: "Сигнал 1", snd_Alarm2: "Сигнал 2",
+    snd_Call: "Дзвінок 1", snd_Call2: "Дзвінок 2",
+    nothing_found: "Нічого не знайдено", no_outages_sched: "Відключень не заплановано",
+    chip_test: "Тест", chip_group: "Черга {0}", today: "Сьогодні", tomorrow: "Завтра",
+    no_today: "Немає даних про графік на сьогодні", no_tomorrow: "Графік на завтра ще не опубліковано",
+    upd_err: "Не вдалося оновити графік: {0}", on_site: "Графік на сайті: {0}", checked: "Перевірено: {0}",
+    resolved: "Черга для цього будинку: {0}",
+    resolved_amb: " (для цього номера в базі є записи з різними чергами — взято найпоширенішу)",
+    no_streets: "Для цього населеного пункту в базі немає вулиць — оберіть режим «Вручну (черга)».",
+    err_streets: "Не вдалося завантажити вулиці: {0}", err_buildings: "Не вдалося завантажити будинки: {0}",
+    pick_building: "Оберіть будинок", leads_off: "Сповіщення вимкнені", remove: "Прибрати", min_fmt: "{0} хв",
+    test_opt: "Тест — відключення через 1,5 хв", cities_loading: "Завантажую список…",
+    cities_err: "Не вдалося завантажити список: {0} (клацніть у поле, щоб повторити)", cities_empty: "Список порожній",
+    no_streets_short: "Немає вулиць",
+    need_city: "Оберіть населений пункт зі списку підказок", need_street: "Оберіть вулицю зі списку підказок",
+    need_building: "Оберіть номер будинку", lead_range: "Вкажіть число хвилин від 1 до 720",
+  },
+  en: {
+    refresh: "Refresh", refresh_title: "Check the schedule now", settings: "Settings",
+    mode_address: "By address", mode_manual: "Manual (group)",
+    city_label: "Locality", city_label_opt: "Locality (optional)",
+    city_ph: "Start typing a name, e.g. Lviv", street: "Street", street_ph: "Start typing a name",
+    building: "Building", group_label: "Group (outage queue)",
+    notif_h: "Outage notifications", leads_hint: "Remind me this many minutes before an outage:",
+    min_ph: "min", add: "Add", test_notif: "Test notification",
+    notify_state: "Notify when an outage starts and ends", sound: "Outage notification sound",
+    check_h: "Schedule check", check_every: "Check for changes every",
+    i15: "15 minutes", i30: "30 minutes", i60: "1 hour", i120: "2 hours", i180: "3 hours",
+    notify_changes: "Notify when the schedule changes", autostart: "Start with Windows",
+    app_h: "Application", language: "Language", uninstall: "Uninstall…",
+    uninstall_confirm: "Uninstall Svitlo from this computer? The app will close and the uninstaller will also remove its registry entries.",
+    cancel: "Cancel", save: "Save",
+    snd_: "No sound", snd_Default: "Windows default", snd_IM: "Message (IM)", snd_Mail: "Mail",
+    snd_Reminder: "Reminder", snd_SMS: "SMS", snd_Alarm: "Alarm 1", snd_Alarm2: "Alarm 2",
+    snd_Call: "Ring 1", snd_Call2: "Ring 2",
+    nothing_found: "Nothing found", no_outages_sched: "No outages scheduled",
+    chip_test: "Test", chip_group: "Group {0}", today: "Today", tomorrow: "Tomorrow",
+    no_today: "No schedule data for today", no_tomorrow: "Tomorrow's schedule is not published yet",
+    upd_err: "Could not update the schedule: {0}", on_site: "Schedule on the site: {0}", checked: "Checked: {0}",
+    resolved: "Group for this building: {0}",
+    resolved_amb: " (this number has records with different groups in the database — the most common one is used)",
+    no_streets: "No streets in the database for this locality — use the “Manual (group)” mode.",
+    err_streets: "Could not load streets: {0}", err_buildings: "Could not load buildings: {0}",
+    pick_building: "Choose a building", leads_off: "Notifications are off", remove: "Remove", min_fmt: "{0} min",
+    test_opt: "Test — outage in 1.5 min", cities_loading: "Loading the list…",
+    cities_err: "Could not load the list: {0} (click the field to retry)", cities_empty: "The list is empty",
+    no_streets_short: "No streets",
+    need_city: "Choose a locality from the suggestions", need_street: "Choose a street from the suggestions",
+    need_building: "Choose a building number", lead_range: "Enter a number of minutes from 1 to 720",
+  },
+};
+let lang = "uk";
+const T = (key, ...args) => {
+  let str = (DICT[lang] && DICT[lang][key]) ?? DICT.uk[key] ?? key;
+  args.forEach((a, i) => (str = str.replace("{" + i + "}", a)));
+  return str;
+};
+const SOUNDS = ["", "Default", "IM", "Mail", "Reminder", "SMS", "Alarm", "Alarm2", "Call", "Call2"];
+
+/** Перекладає статичну розмітку (data-i18n, data-i18n-ph, data-i18n-title). */
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((n) => (n.textContent = T(n.dataset.i18n)));
+  document.querySelectorAll("[data-i18n-ph]").forEach((n) => (n.placeholder = T(n.dataset.i18nPh)));
+  document.querySelectorAll("[data-i18n-title]").forEach((n) => (n.title = T(n.dataset.i18nTitle)));
+}
+
 /* ============ власний випадаючий список (datalist у WebView2 ненадійний) ============ */
 
 document.head.appendChild(
@@ -62,7 +148,7 @@ function makeCombo(input, { items, emptyText, onPick, onEdit, onFocus }) {
     if (shown.length === 0) {
       const li = document.createElement("li");
       li.className = "empty";
-      li.textContent = all.length ? "Нічого не знайдено" : emptyText();
+      li.textContent = all.length ? T("nothing_found") : emptyText();
       ul.appendChild(li);
     }
     for (const it of shown) {
@@ -159,7 +245,7 @@ function dayCard(day, nowMin, isToday, emptyText) {
   } else if (day.intervals.length === 0) {
     const n = document.createElement("span");
     n.className = "none";
-    n.textContent = "Відключень не заплановано";
+    n.textContent = T("no_outages_sched");
     row.appendChild(n);
   } else {
     for (const iv of day.intervals) {
@@ -185,7 +271,7 @@ function render(v) {
 
   const chip = $("group-chip");
   chip.hidden = !v.configured || !v.group;
-  chip.textContent = v.group === "TEST" ? "Тест" : "Черга " + v.group;
+  chip.textContent = v.group === "TEST" ? T("chip_test") : T("chip_group", v.group);
   $("address").textContent = v.configured ? v.address : "";
 
   // шкала доби
@@ -208,25 +294,25 @@ function render(v) {
   days.replaceChildren();
   if (v.configured) {
     days.appendChild(
-      dayCard(v.today, v.nowMin, true, { title: "Сьогодні", body: "Немає даних про графік на сьогодні" })
+      dayCard(v.today, v.nowMin, true, { title: T("today"), body: T("no_today") })
     );
     days.appendChild(
       dayCard(v.tomorrow, v.nowMin, false, {
-        title: "Завтра",
-        body: "Графік на завтра ще не опубліковано",
+        title: T("tomorrow"),
+        body: T("no_tomorrow"),
       })
     );
   }
 
   const err = $("error");
   err.hidden = !v.error;
-  err.textContent = v.error ? "Не вдалося оновити графік: " + v.error : "";
+  err.textContent = v.error ? T("upd_err", v.error) : "";
 
   const meta = $("footer-meta");
   meta.replaceChildren();
   for (const t of [
-    v.scheduleUpdated && "Графік на сайті: " + v.scheduleUpdated,
-    v.lastChecked && "Перевірено: " + v.lastChecked,
+    v.scheduleUpdated && T("on_site", v.scheduleUpdated),
+    v.lastChecked && T("checked", v.lastChecked),
   ]) {
     if (!t) continue;
     const d = document.createElement("div");
@@ -264,7 +350,7 @@ function setMode(mode) {
   );
   $("address-fields").hidden = mode !== "address";
   $("manual-fields").hidden = mode !== "manual";
-  $("city-label").textContent = mode === "address" ? "Населений пункт" : "Населений пункт (необов'язково)";
+  $("city-label").textContent = T(mode === "address" ? "city_label" : "city_label_opt");
 }
 
 async function ensureCities() {
@@ -307,9 +393,7 @@ function showResolved() {
   const b = buildings.get($("building").value);
   p.hidden = !b;
   if (b) {
-    p.textContent =
-      `Черга для цього будинку: ${b.group}` +
-      (b.ambiguous ? " (для цього номера в базі є записи з різними чергами — взято найпоширенішу)" : "");
+    p.textContent = T("resolved", b.group) + (b.ambiguous ? T("resolved_amb") : "");
   }
 }
 
@@ -325,10 +409,10 @@ async function loadStreets(cityId) {
     }));
     $("street").disabled = false;
     if (streets.length === 0) {
-      setError("Для цього населеного пункту в базі немає вулиць — оберіть режим «Вручну (черга)».");
+      setError(T("no_streets"));
     }
   } catch (e) {
-    setError("Не вдалося завантажити вулиці: " + e);
+    setError(T("err_streets", e));
   }
 }
 
@@ -337,14 +421,14 @@ async function loadBuildings(cityId, streetId, preselect) {
     const list = await invoke("list_buildings", { cityId, streetId });
     buildings = new Map(list.map((b) => [b.name, b]));
     const sel = $("building");
-    sel.replaceChildren(new Option("Оберіть будинок", ""));
+    sel.replaceChildren(new Option(T("pick_building"), ""));
     for (const b of list) sel.appendChild(new Option(b.name, b.name));
     sel.disabled = false;
     if (preselect && buildings.has(preselect)) sel.value = preselect;
     draft.building = sel.value;
     showResolved();
   } catch (e) {
-    setError("Не вдалося завантажити будинки: " + e);
+    setError(T("err_buildings", e));
   }
 }
 
@@ -354,16 +438,16 @@ function renderLeads() {
   if (draft.leads.length === 0) {
     const n = document.createElement("span");
     n.className = "muted";
-    n.textContent = "Сповіщення вимкнені";
+    n.textContent = T("leads_off");
     box.appendChild(n);
   }
   for (const m of draft.leads) {
     const el = document.createElement("span");
     el.className = "lead";
-    el.append(`${m} хв`);
+    el.append(T("min_fmt", m));
     const x = document.createElement("button");
     x.type = "button";
-    x.title = "Прибрати";
+    x.title = T("remove");
     x.textContent = "×";
     x.onclick = () => {
       draft.leads = draft.leads.filter((l) => l !== m);
@@ -372,6 +456,14 @@ function renderLeads() {
     el.appendChild(x);
     box.appendChild(el);
   }
+}
+
+function fillSounds(current) {
+  const sel = $("sound");
+  const cur = current === undefined ? sel.value : current;
+  sel.replaceChildren();
+  for (const n of SOUNDS) sel.appendChild(new Option(T("snd_" + n), n));
+  sel.value = SOUNDS.includes(cur) ? cur : "Default";
 }
 
 async function openSettings() {
@@ -383,13 +475,17 @@ async function openSettings() {
   const gsel = $("group");
   gsel.replaceChildren();
   for (const g of groups) {
-    gsel.appendChild(new Option(g === "TEST" ? "Тест — відключення через 1,5 хв" : g, g));
+    gsel.appendChild(new Option(g === "TEST" ? T("test_opt") : g, g));
   }
   gsel.value = groups.includes(s.group) ? s.group : groups.includes("3.1") ? "3.1" : groups[0];
 
+  fillSounds(s.sound);
+  $("notify-state").checked = s.notifyState;
+  $("lang").value = s.lang || "uk";
+
   $("interval").value = String(s.checkIntervalMin);
   if (![...$("interval").options].some((o) => o.value === String(s.checkIntervalMin))) {
-    $("interval").appendChild(new Option(`${s.checkIntervalMin} хв`, String(s.checkIntervalMin)));
+    $("interval").appendChild(new Option(T("min_fmt", s.checkIntervalMin), String(s.checkIntervalMin)));
     $("interval").value = String(s.checkIntervalMin);
   }
   $("notify-changes").checked = s.notifyChanges;
@@ -424,10 +520,10 @@ const cityCombo = makeCombo($("city"), {
   items: () => cityItems,
   emptyText: () =>
     citiesLoading
-      ? "Завантажую список…"
+      ? T("cities_loading")
       : citiesError
-      ? "Не вдалося завантажити список: " + citiesError + " (клацніть у поле, щоб повторити)"
-      : "Список порожній",
+      ? T("cities_err", citiesError)
+      : T("cities_empty"),
   onFocus: () => {
     if (!cities.length && !citiesLoading) ensureCities();
   },
@@ -448,7 +544,7 @@ const cityCombo = makeCombo($("city"), {
 
 const streetCombo = makeCombo($("street"), {
   items: () => streetItems,
-  emptyText: () => "Немає вулиць",
+  emptyText: () => T("no_streets_short"),
   onEdit: () => {
     setError("");
     draft.streetId = null;
@@ -469,10 +565,13 @@ async function save() {
   draft.checkIntervalMin = parseInt($("interval").value, 10);
   draft.notifyChanges = $("notify-changes").checked;
   draft.autostart = $("autostart").checked;
+  draft.notifyState = $("notify-state").checked;
+  draft.sound = $("sound").value;
+  draft.lang = $("lang").value;
   if (draft.mode === "address") {
-    if (!draft.cityId) return setError("Оберіть населений пункт зі списку підказок");
-    if (!draft.streetId) return setError("Оберіть вулицю зі списку підказок");
-    if (!draft.building) return setError("Оберіть номер будинку");
+    if (!draft.cityId) return setError(T("need_city"));
+    if (!draft.streetId) return setError(T("need_street"));
+    if (!draft.building) return setError(T("need_building"));
   }
   $("btn-save").disabled = true;
   try {
@@ -492,6 +591,27 @@ $("btn-settings").onclick = openSettings;
 $("btn-cancel").onclick = () => showView("status");
 $("btn-save").onclick = save;
 $("btn-test").onclick = () => invoke("test_notification");
+$("btn-uninstall").onclick = async () => {
+  if (!window.confirm(T("uninstall_confirm"))) return;
+  try {
+    await invoke("uninstall_app");
+  } catch (e) {
+    setError(String(e));
+  }
+};
+// зміна мови діє на інтерфейс одразу; на сервері зберігається разом з іншими налаштуваннями
+$("lang").addEventListener("change", async () => {
+  lang = $("lang").value;
+  draft.lang = lang;
+  applyI18n();
+  fillSounds();
+  setMode(draft.mode);
+  renderLeads();
+  showResolved();
+  const gsel = $("group");
+  for (const o of gsel.options) if (o.value === "TEST") o.textContent = T("test_opt");
+  resetBuildingsPlaceholder();
+});
 $("btn-refresh").onclick = async (ev) => {
   const b = ev.currentTarget;
   b.disabled = true;
@@ -510,16 +630,25 @@ $("building").addEventListener("change", () => {
 });
 $("lead-add").onclick = () => {
   const n = parseInt($("lead-input").value, 10);
-  if (!Number.isFinite(n) || n < 1 || n > 720) return setError("Вкажіть число хвилин від 1 до 720");
+  if (!Number.isFinite(n) || n < 1 || n > 720) return setError(T("lead_range"));
   setError("");
   if (!draft.leads.includes(n)) draft.leads = [...draft.leads, n].sort((a, b) => b - a);
   $("lead-input").value = "";
   renderLeads();
 };
 
+function resetBuildingsPlaceholder() {
+  const sel = $("building");
+  if (sel.options.length && sel.options[0].value === "" && sel.options.length > 1) {
+    sel.options[0].textContent = T("pick_building");
+  }
+}
+
 (async function init() {
+  const s = await invoke("get_settings");
+  lang = s.lang || "uk";
+  applyI18n();
   await listen("status", (e) => render(e.payload));
   render(await invoke("get_status"));
-  const s = await invoke("get_settings");
   if (!s.configured) openSettings();
 })();
