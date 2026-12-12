@@ -102,6 +102,14 @@ fn pair(key: &str) -> (&'static str, &'static str) {
             "Could not determine the group from the address: {0}",
         ),
         "e.group" => ("Не вдалося визначити чергу", "Could not determine the group"),
+        "e.toe_manual" => (
+            "Для Тернопільської області графік доступний лише за адресою",
+            "For Ternopil region the schedule is available by address only",
+        ),
+        "e.toe_addr" => (
+            "Оберіть адресу (населений пункт, вулицю, будинок) — для цієї області графік видається лише за адресою",
+            "Choose an address (locality, street, building) — in this region the schedule is only available by address",
+        ),
         "e.uninstall" => ("Не вдалося запустити деінсталятор: {0}", "Could not start the uninstaller: {0}"),
         "e.uninstall_na" => (
             "Деінсталятор доступний лише в установленій версії (Параметри Windows → Застосунки).",
