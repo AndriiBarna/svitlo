@@ -2,6 +2,15 @@ use crate::i18n::{f, t, Lang};
 use outage_core::{is_selectable_group, TEST_GROUP};
 use serde::{Deserialize, Serialize};
 
+/// Енергопостачальник (область). Для Тернопільщини графік доступний лише за адресою.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Region {
+    #[default]
+    Lviv,
+    Ternopil,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -16,6 +25,7 @@ pub enum Mode {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub configured: bool,
+    pub region: Region,
     pub mode: Mode,
     pub city_id: Option<i64>,
     pub city_name: String,
@@ -44,6 +54,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             configured: false,
+            region: Region::Lviv,
             mode: Mode::Address,
             city_id: None,
             city_name: String::new(),
@@ -74,6 +85,9 @@ impl Settings {
         self.building = self.building.trim().to_string();
         if !SOUNDS.contains(&self.sound.as_str()) {
             self.sound = "Default".into();
+        }
+        if self.region == Region::Ternopil && self.mode == Mode::Manual {
+            return Err(t(self.lang, "e.toe_manual"));
         }
         if self.mode == Mode::Manual {
             if !is_selectable_group(&self.group) {
