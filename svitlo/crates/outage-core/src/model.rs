@@ -34,8 +34,13 @@ pub fn fmt_hm(minutes: u16) -> String {
 
 /// "06:00–07:30, 14:30–18:00" або "відключень немає".
 pub fn fmt_intervals(v: &[Interval]) -> String {
+    fmt_intervals_or(v, "відключень немає")
+}
+
+/// Те саме, але з власним текстом для порожнього списку (для іншої мови).
+pub fn fmt_intervals_or(v: &[Interval], empty: &str) -> String {
     if v.is_empty() {
-        return "відключень немає".to_string();
+        return empty.to_string();
     }
     v.iter()
         .map(|i| format!("{}–{}", fmt_hm(i.start), fmt_hm(i.end)))
