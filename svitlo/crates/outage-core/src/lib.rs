@@ -10,7 +10,7 @@ pub mod parse;
 pub mod status;
 
 pub use model::{
-    fmt_hm, fmt_intervals, is_group, is_selectable_group, DaySchedule, Interval, DEFAULT_GROUPS, TEST_GROUP,
+    fmt_hm, fmt_intervals, fmt_intervals_or, is_group, is_selectable_group, DaySchedule, Interval, DEFAULT_GROUPS, TEST_GROUP,
 };
 pub use status::{compute_status, outages_for_group, status_from_outages, Outage, PowerState, Status};
 
