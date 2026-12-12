@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Світло</title>
+  <title>Svitlo</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
         <rect class="tip" x="26" y="55" width="12" height="5" rx="2.5" stroke-width="3.2"/>
         <polygon class="bolt" stroke-width="1.6" stroke-linejoin="round" points="34.5,16 24.5,31 31,31 28.5,41.5 40,25.5 33,25.5"/>
       </svg>
-      <h1 id="headline">Світло</h1>
+      <h1 id="headline">Svitlo</h1>
       <p id="detail" class="detail"></p>
       <div class="meta-row">
         <span id="group-chip" class="chip" hidden></span>
@@ -45,35 +45,35 @@
     <footer>
       <div class="muted small" id="footer-meta"></div>
       <div class="actions">
-        <button id="btn-refresh" class="ghost" title="Перевірити графік зараз">Оновити</button>
-        <button id="btn-settings" class="ghost">Налаштування</button>
+        <button id="btn-refresh" class="ghost" data-i18n="refresh" data-i18n-title="refresh_title">Оновити</button>
+        <button id="btn-settings" class="ghost" data-i18n="settings">Налаштування</button>
       </div>
     </footer>
   </section>
 
   <!-- ===== Налаштування ===== -->
   <section id="view-settings" hidden>
-    <h2>Налаштування</h2>
+    <h2 data-i18n="settings">Налаштування</h2>
 
     <div class="segmented" id="mode-switch" role="tablist">
-      <button data-mode="address" class="active">За адресою</button>
-      <button data-mode="manual">Вручну (черга)</button>
+      <button data-mode="address" class="active" data-i18n="mode_address">За адресою</button>
+      <button data-mode="manual" data-i18n="mode_manual">Вручну (черга)</button>
     </div>
 
     <label class="field">
       <span id="city-label">Населений пункт</span>
-      <input id="city" list="city-list" placeholder="Почніть вводити назву, напр. Львів" autocomplete="off">
+      <input id="city" list="city-list" data-i18n-ph="city_ph" placeholder="Почніть вводити назву, напр. Львів" autocomplete="off">
       <datalist id="city-list"></datalist>
     </label>
 
     <div id="address-fields">
       <label class="field">
-        <span>Вулиця</span>
-        <input id="street" list="street-list" placeholder="Почніть вводити назву" autocomplete="off" disabled>
+        <span data-i18n="street">Вулиця</span>
+        <input id="street" list="street-list" data-i18n-ph="street_ph" placeholder="Почніть вводити назву" autocomplete="off" disabled>
         <datalist id="street-list"></datalist>
       </label>
       <label class="field">
-        <span>Будинок</span>
+        <span data-i18n="building">Будинок</span>
         <select id="building" disabled><option value="">—</option></select>
       </label>
       <p id="resolved" class="hint" hidden></p>
@@ -81,39 +81,54 @@
 
     <div id="manual-fields" hidden>
       <label class="field">
-        <span>Черга (група відключень)</span>
+        <span data-i18n="group_label">Черга (група відключень)</span>
         <select id="group"></select>
       </label>
     </div>
 
-    <h3>Сповіщення про відключення</h3>
-    <p class="hint">За скільки хвилин до відключення нагадувати:</p>
+    <h3 data-i18n="notif_h">Сповіщення про відключення</h3>
+    <p class="hint" data-i18n="leads_hint">За скільки хвилин до відключення нагадувати:</p>
     <div id="leads" class="leads"></div>
     <div class="add-lead">
-      <input id="lead-input" type="number" min="1" max="720" placeholder="хв">
-      <button id="lead-add" class="ghost">Додати</button>
-      <button id="btn-test" class="ghost">Перевірити сповіщення</button>
+      <input id="lead-input" type="number" min="1" max="720" data-i18n-ph="min_ph" placeholder="хв">
+      <button id="lead-add" class="ghost" data-i18n="add">Додати</button>
+      <button id="btn-test" class="ghost" data-i18n="test_notif">Перевірити сповіщення</button>
     </div>
-
-    <h3>Перевірка графіка</h3>
+    <label class="check"><input type="checkbox" id="notify-state"> <span data-i18n="notify_state">Сповіщати про початок і кінець відключення</span></label>
     <label class="field">
-      <span>Перевіряти зміни кожні</span>
+      <span data-i18n="sound">Звук сповіщень про відключення</span>
+      <select id="sound"></select>
+    </label>
+
+    <h3 data-i18n="check_h">Перевірка графіка</h3>
+    <label class="field">
+      <span data-i18n="check_every">Перевіряти зміни кожні</span>
       <select id="interval">
-        <option value="15">15 хвилин</option>
-        <option value="30">30 хвилин</option>
-        <option value="60">1 годину</option>
-        <option value="120">2 години</option>
-        <option value="180">3 години</option>
+        <option value="15" data-i18n="i15">15 хвилин</option>
+        <option value="30" data-i18n="i30">30 хвилин</option>
+        <option value="60" data-i18n="i60">1 годину</option>
+        <option value="120" data-i18n="i120">2 години</option>
+        <option value="180" data-i18n="i180">3 години</option>
       </select>
     </label>
-    <label class="check"><input type="checkbox" id="notify-changes"> Сповіщати, коли графік змінився</label>
-    <label class="check"><input type="checkbox" id="autostart"> Запускати разом з Windows</label>
+    <label class="check"><input type="checkbox" id="notify-changes"> <span data-i18n="notify_changes">Сповіщати, коли графік змінився</span></label>
+    <label class="check"><input type="checkbox" id="autostart"> <span data-i18n="autostart">Запускати разом з Windows</span></label>
+
+    <h3 data-i18n="app_h">Застосунок</h3>
+    <label class="field">
+      <span data-i18n="language">Мова</span>
+      <select id="lang">
+        <option value="uk">Українська</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+    <button id="btn-uninstall" class="ghost danger" data-i18n="uninstall">Видалити програму…</button>
 
     <div id="settings-error" class="error" hidden></div>
 
     <div class="actions end">
-      <button id="btn-cancel" class="ghost">Скасувати</button>
-      <button id="btn-save" class="primary">Зберегти</button>
+      <button id="btn-cancel" class="ghost" data-i18n="cancel">Скасувати</button>
+      <button id="btn-save" class="primary" data-i18n="save">Зберегти</button>
     </div>
   </section>
 
