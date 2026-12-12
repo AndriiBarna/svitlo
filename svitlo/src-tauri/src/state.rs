@@ -32,6 +32,8 @@ pub struct AppState {
     pub cities: Mutex<Option<Vec<City>>>,
     /// Відключення тестової групи (створюється при першому розрахунку після вибору групи).
     pub test_run: Mutex<Option<Outage>>,
+    /// Попередній стан живлення ("on"/"off") — щоб сповіщати лише про зміну.
+    pub last_power: Mutex<Option<String>>,
     /// Остання виставлена в трей пара (стан, підказка) — щоб не міняти іконку без потреби.
     pub last_tray: Mutex<Option<(String, String)>>,
     /// Позачергова перевірка графіка (кнопка «Оновити», збереження налаштувань).
@@ -53,6 +55,7 @@ impl AppState {
             fetch: Mutex::new(FetchInfo::default()),
             cities: Mutex::new(None),
             test_run: Mutex::new(None),
+            last_power: Mutex::new(None),
             last_tray: Mutex::new(None),
             force_fetch: AtomicBool::new(false),
             wake: Notify::new(),
