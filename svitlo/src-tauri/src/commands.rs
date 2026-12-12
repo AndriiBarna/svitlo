@@ -3,7 +3,7 @@ use crate::settings::{Mode, Settings};
 use crate::state::{lock, AppState};
 use crate::view::{self, StatusView};
 use outage_core::api::{Building, City, Street};
-use outage_core::{is_group, DEFAULT_GROUPS};
+use outage_core::{is_group, is_selectable_group, DEFAULT_GROUPS, TEST_GROUP};
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -42,7 +42,9 @@ pub fn list_groups(state: S<'_>) -> Vec<String> {
     for d in lock(&state.schedules).iter() {
         set.extend(d.groups.keys().cloned());
     }
-    set.into_iter().collect()
+    let mut v: Vec<String> = set.into_iter().collect();
+    v.push(TEST_GROUP.to_string()); // службова група для перевірки сповіщень
+    v
 }
 
 #[tauri::command]
@@ -106,7 +108,7 @@ pub async fn save_settings(
             }
         }
     }
-    if !is_group(&s.group) {
+    if !is_selectable_group(&s.group) {
         return Err("Не вдалося визначити чергу".into());
     }
     s.configured = true;
@@ -125,6 +127,7 @@ pub async fn save_settings(
     *lock(&state.settings) = s;
     state.save_settings();
     lock(&state.notified).clear(); // нові пороги мають право спрацювати
+    *lock(&state.test_run) = None; // тестова група стартує заново від моменту збереження
     state.force_fetch.store(true, Ordering::SeqCst);
     state.wake.notify_one();
     Ok(view::build(&state))
