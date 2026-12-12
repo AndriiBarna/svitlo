@@ -1,3 +1,4 @@
+use crate::i18n::{f, t, Lang};
 use outage_core::{is_selectable_group, TEST_GROUP};
 use serde::{Deserialize, Serialize};
 
@@ -28,8 +29,16 @@ pub struct Settings {
     /// Як часто перевіряти, чи не змінився графік (хвилини).
     pub check_interval_min: u32,
     pub notify_changes: bool,
+    /// Сповіщати про початок і кінець відключення.
+    pub notify_state: bool,
+    /// Звук сповіщень про відключення (ім'я звуку Windows; порожній рядок — без звуку).
+    pub sound: String,
+    pub lang: Lang,
     pub autostart: bool,
 }
+
+/// Звуки, які вміє відтворювати системне сповіщення Windows.
+pub const SOUNDS: &[&str] = &["", "Default", "IM", "Mail", "Reminder", "SMS", "Alarm", "Alarm2", "Call", "Call2"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -45,6 +54,9 @@ impl Default for Settings {
             leads: vec![30, 15, 5, 1],
             check_interval_min: 60,
             notify_changes: true,
+            notify_state: true,
+            sound: "Default".into(),
+            lang: Lang::Uk,
             autostart: true,
         }
     }
@@ -60,9 +72,12 @@ impl Settings {
         self.check_interval_min = self.check_interval_min.clamp(5, 1440);
         self.group = self.group.trim().to_string();
         self.building = self.building.trim().to_string();
+        if !SOUNDS.contains(&self.sound.as_str()) {
+            self.sound = "Default".into();
+        }
         if self.mode == Mode::Manual {
             if !is_selectable_group(&self.group) {
-                return Err("Оберіть чергу (наприклад, 3.1)".into());
+                return Err(t(self.lang, "e.pick_group"));
             }
             // у ручному режимі адреса не потрібна
             self.street_id = None;
@@ -73,15 +88,16 @@ impl Settings {
     }
 
     pub fn address_label(&self) -> String {
+        let l = self.lang;
         if self.group == TEST_GROUP {
-            return "Тестова група".to_string();
+            return t(l, "addr.test");
         }
         match self.mode {
             Mode::Address => {
                 format!("{}, {} {}", self.city_name, self.street_name, self.building)
             }
-            Mode::Manual if self.city_name.is_empty() => "Черга обрана вручну".to_string(),
-            Mode::Manual => format!("{}, черга обрана вручну", self.city_name),
+            Mode::Manual if self.city_name.is_empty() => t(l, "addr.manual"),
+            Mode::Manual => f(l, "addr.manual_city", &[&self.city_name]),
         }
     }
 }
