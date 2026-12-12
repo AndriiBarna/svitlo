@@ -71,12 +71,19 @@ pub fn compute_status(days: &[DaySchedule], group: &str, now: NaiveDateTime) -> 
         .map(|d| (d + Duration::days(1)).and_hms_opt(0, 0, 0).expect("valid midnight"))
         .expect("has_today implies non-empty");
 
-    let outs = outages_for_group(days, group);
+    status_from_outages(&outages_for_group(days, group), now, Some(horizon))
+}
+
+/// Статус за готовим списком відключень. `horizon` — межа відомих даних (None — невідомої межі немає).
+pub fn status_from_outages(outs: &[Outage], now: NaiveDateTime, horizon: Option<NaiveDateTime>) -> Status {
     let current = outs.iter().find(|o| o.start <= now && now < o.end).copied();
     let next = outs.iter().find(|o| o.start > now).copied();
     Status {
         state: if current.is_some() { PowerState::Off } else { PowerState::On },
-        end_uncertain: current.map(|o| o.end >= horizon).unwrap_or(false),
+        end_uncertain: match (current, horizon) {
+            (Some(o), Some(h)) => o.end >= h,
+            _ => false,
+        },
         current_outage: current,
         next_outage: next,
     }
@@ -148,6 +155,34 @@ mod tests {
         let s = compute_status(&d, "3.1", dt(13, 1, 0));
         assert_eq!(s.state, PowerState::Off);
         assert_eq!(s.current_outage.unwrap().start, dt(12, 22, 0));
+    }
+
+    /// Сценарій «тестової групи»: відключення через 90 с, триває 120 с.
+    #[test]
+    fn test_group_scenario_notifies_at_plus_30s_and_flips_icon_at_plus_90s() {
+        use crate::notify::{due_notification, mark_elapsed_leads, Notified};
+        let t0 = dt(12, 10, 0);
+        let outage = Outage { start: t0 + Duration::seconds(90), end: t0 + Duration::seconds(210) };
+        let leads = [30u32, 15, 5, 1];
+        let mut notified = Notified::new();
+        mark_elapsed_leads(outage.start, &leads, t0, &mut notified);
+
+        let mut fired = vec![];
+        let mut flips = vec![];
+        let mut prev = PowerState::On;
+        for s in (0..=240).step_by(5) {
+            let now = t0 + Duration::seconds(s);
+            if let Some(d) = due_notification(now, Some(outage.start), &leads, &mut notified) {
+                fired.push((s, d.minutes_left));
+            }
+            let st = status_from_outages(&[outage], now, None);
+            if st.state != prev {
+                flips.push((s, st.state));
+                prev = st.state;
+            }
+        }
+        assert_eq!(fired, vec![(30, 1)]); // одне сповіщення, коли лишається 60 с
+        assert_eq!(flips, vec![(90, PowerState::Off), (210, PowerState::On)]);
     }
 
     #[test]
