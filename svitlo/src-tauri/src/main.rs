@@ -11,6 +11,18 @@ mod view;
 use std::sync::Arc;
 use tauri::{Manager, WindowEvent};
 
+/// Windows показує toast-сповіщення лише від застосунків із зареєстрованим AppUserModelID.
+/// Реєструємо його в реєстрі поточного користувача (без прав адміністратора).
+#[cfg(windows)]
+fn register_aumid(identifier: &str) {
+    use std::os::windows::process::CommandExt;
+    let key = format!(r"HKCU\Software\Classes\AppUserModelId\{identifier}");
+    let _ = std::process::Command::new("reg")
+        .args(["add", &key, "/v", "DisplayName", "/t", "REG_SZ", "/d", "Світло", "/f"])
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .status();
+}
+
 fn main() {
     tauri::Builder::default()
         // має бути першим: другий запуск лише показує вікно першого
@@ -34,6 +46,9 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             let st = Arc::new(state::AppState::load(dir)?);
             app.manage(st.clone());
+
+            #[cfg(windows)]
+            register_aumid(&app.config().identifier);
 
             tray::build(app.handle())?;
 
