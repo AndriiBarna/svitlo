@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Світло — графік відключень",
+        "title": "Svitlo",
         "width": 420,
         "height": 680,
         "minWidth": 380,
@@ -28,8 +28,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "shortDescription": "Графік відключень світла з сповіщеннями",
+    "targets": [
+      "nsis"
+    ],
+    "shortDescription": "Power outage schedule tracker with notifications / Трекер графіків відключень електроенергії",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -39,6 +41,14 @@
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installerHooks": "./nsis/hooks.nsh",
+        "languages": [
+          "Ukrainian",
+          "English"
+        ],
+        "displayLanguageSelector": true
       }
     }
   }
