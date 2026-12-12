@@ -8,6 +8,7 @@ pub mod model;
 pub mod notify;
 pub mod parse;
 pub mod status;
+pub mod toe;
 
 pub use model::{
     fmt_hm, fmt_intervals, fmt_intervals_or, is_group, is_selectable_group, DaySchedule, Interval, DEFAULT_GROUPS, TEST_GROUP,
@@ -29,6 +30,8 @@ pub enum Error {
     Parse(String),
     #[error("сервер повернув порожню відповідь")]
     Empty,
+    #[error("{0}")]
+    Config(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
