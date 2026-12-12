@@ -2,7 +2,7 @@ use crate::settings::Settings;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use outage_core::api::{City, Client};
 use outage_core::notify::Notified;
-use outage_core::DaySchedule;
+use outage_core::{DaySchedule, Outage};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
@@ -30,6 +30,8 @@ pub struct AppState {
     pub notified: Mutex<Notified>,
     pub fetch: Mutex<FetchInfo>,
     pub cities: Mutex<Option<Vec<City>>>,
+    /// Відключення тестової групи (створюється при першому розрахунку після вибору групи).
+    pub test_run: Mutex<Option<Outage>>,
     /// Остання виставлена в трей пара (стан, підказка) — щоб не міняти іконку без потреби.
     pub last_tray: Mutex<Option<(String, String)>>,
     /// Позачергова перевірка графіка (кнопка «Оновити», збереження налаштувань).
@@ -50,6 +52,7 @@ impl AppState {
             notified: Mutex::new(Notified::new()),
             fetch: Mutex::new(FetchInfo::default()),
             cities: Mutex::new(None),
+            test_run: Mutex::new(None),
             last_tray: Mutex::new(None),
             force_fetch: AtomicBool::new(false),
             wake: Notify::new(),
