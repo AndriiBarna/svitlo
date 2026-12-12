@@ -185,7 +185,7 @@ function render(v) {
 
   const chip = $("group-chip");
   chip.hidden = !v.configured || !v.group;
-  chip.textContent = "Черга " + v.group;
+  chip.textContent = v.group === "TEST" ? "Тест" : "Черга " + v.group;
   $("address").textContent = v.configured ? v.address : "";
 
   // шкала доби
@@ -382,7 +382,9 @@ async function openSettings() {
 
   const gsel = $("group");
   gsel.replaceChildren();
-  for (const g of groups) gsel.appendChild(new Option(g, g));
+  for (const g of groups) {
+    gsel.appendChild(new Option(g === "TEST" ? "Тест — відключення через 1,5 хв" : g, g));
+  }
   gsel.value = groups.includes(s.group) ? s.group : groups.includes("3.1") ? "3.1" : groups[0];
 
   $("interval").value = String(s.checkIntervalMin);
