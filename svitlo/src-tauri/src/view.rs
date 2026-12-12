@@ -1,10 +1,11 @@
 //! Модель для інтерфейсу: усі українські тексти формуються тут, в одному місці.
 
+use crate::i18n::{f, t, Lang};
 use crate::state::{lock, AppState};
 use chrono::{Duration, NaiveDate, NaiveDateTime, Timelike};
 use outage_core::notify::mark_elapsed_leads;
 use outage_core::{
-    compute_status, fmt_hm, fmt_intervals, now_kyiv, status_from_outages, DaySchedule, Outage, PowerState, Status,
+    compute_status, fmt_hm, fmt_intervals_or, now_kyiv, status_from_outages, DaySchedule, Outage, PowerState, Status,
     TEST_GROUP,
 };
 use crate::settings::Settings;
@@ -44,40 +45,43 @@ pub struct StatusView {
     pub error: Option<String>,
 }
 
-pub fn fmt_dur(total_secs: i64) -> String {
+pub fn fmt_dur(lang: Lang, total_secs: i64) -> String {
     let mins = ((total_secs.max(0) + 59) / 60).max(1);
     match (mins / 60, mins % 60) {
-        (0, m) => format!("{m} хв"),
-        (h, 0) => format!("{h} год"),
-        (h, m) => format!("{h} год {m} хв"),
+        (0, m) => f(lang, "dur.min", &[&m.to_string()]),
+        (h, 0) => f(lang, "dur.h", &[&h.to_string()]),
+        (h, m) => f(lang, "dur.hmin", &[&h.to_string(), &m.to_string()]),
     }
 }
 
-fn when_label(t: NaiveDateTime, now: NaiveDateTime) -> String {
-    let hm = format!("{:02}:{:02}", t.hour(), t.minute());
-    if t.date() == now.date() {
-        format!("о {hm}")
-    } else if t.date() == now.date() + Duration::days(1) {
-        format!("завтра о {hm}")
+pub fn when_label(lang: Lang, at: NaiveDateTime, now: NaiveDateTime) -> String {
+    let hm = format!("{:02}:{:02}", at.hour(), at.minute());
+    if at.date() == now.date() {
+        f(lang, "when.today", &[&hm])
+    } else if at.date() == now.date() + Duration::days(1) {
+        f(lang, "when.tomorrow", &[&hm])
     } else {
-        format!("{} о {hm}", t.format("%d.%m"))
+        f(lang, "when.date", &[&at.format("%d.%m").to_string(), &hm])
     }
 }
 
-pub fn day_label(date: NaiveDate, today: NaiveDate) -> &'static str {
-    if date == today {
-        "Сьогодні"
-    } else if date == today + Duration::days(1) {
-        "Завтра"
-    } else {
-        "Графік"
-    }
+pub fn day_label(lang: Lang, date: NaiveDate, today: NaiveDate) -> String {
+    t(
+        lang,
+        if date == today {
+            "day.today"
+        } else if date == today + Duration::days(1) {
+            "day.tomorrow"
+        } else {
+            "day.other"
+        },
+    )
 }
 
-fn day_view(d: &DaySchedule, group: &str, today: NaiveDate) -> Option<DayView> {
+fn day_view(lang: Lang, d: &DaySchedule, group: &str, today: NaiveDate) -> Option<DayView> {
     let ivs = d.groups.get(group)?;
     Some(DayView {
-        title: format!("{}, {}", day_label(d.date, today), d.date.format("%d.%m")),
+        title: format!("{}, {}", day_label(lang, d.date, today), d.date.format("%d.%m")),
         intervals: ivs
             .iter()
             .map(|i| IntervalView {
@@ -86,7 +90,7 @@ fn day_view(d: &DaySchedule, group: &str, today: NaiveDate) -> Option<DayView> {
                 label: format!("{}–{}", fmt_hm(i.start), fmt_hm(i.end)),
             })
             .collect(),
-        summary: fmt_intervals(ivs),
+        summary: fmt_intervals_or(ivs, &t(lang, "no_outages")),
     })
 }
 
@@ -99,12 +103,13 @@ pub fn build_at(state: &AppState, now: NaiveDateTime) -> StatusView {
     let days = lock(&state.schedules).clone();
     let fetch = lock(&state.fetch).clone();
     let today = now.date();
+    let lang = settings.lang;
 
     let mut v = StatusView {
         configured: settings.configured,
         state: "unknown",
-        headline: "Налаштуйте адресу".into(),
-        detail: "Відкрийте налаштування, щоб обрати адресу або чергу".into(),
+        headline: t(lang, "setup.headline"),
+        detail: t(lang, "setup.detail"),
         group: settings.group.clone(),
         address: settings.address_label(),
         now_min: now.hour() * 60 + now.minute(),
@@ -119,14 +124,14 @@ pub fn build_at(state: &AppState, now: NaiveDateTime) -> StatusView {
     }
 
     v.today = if settings.group == TEST_GROUP {
-        test_day_view(state)
+        test_day_view(state, lang)
     } else {
-        days.iter().find(|d| d.date == today).and_then(|d| day_view(d, &settings.group, today))
+        days.iter().find(|d| d.date == today).and_then(|d| day_view(lang, d, &settings.group, today))
     };
     v.tomorrow = days
         .iter()
         .find(|d| d.date == today + Duration::days(1))
-        .and_then(|d| day_view(d, &settings.group, today));
+        .and_then(|d| day_view(lang, d, &settings.group, today));
     v.schedule_updated = days
         .iter()
         .filter(|d| d.date >= today)
@@ -138,37 +143,37 @@ pub fn build_at(state: &AppState, now: NaiveDateTime) -> StatusView {
     match st.state {
         PowerState::Off => {
             v.state = "off";
-            v.headline = "Світла немає".into();
+            v.headline = t(lang, "off.headline");
             let o = st.current_outage.expect("Off має поточне відключення");
             v.detail = if st.end_uncertain {
-                format!("До {} — далі графіка ще немає", fmt_hm_dt(o.end))
+                f(lang, "off.uncertain", &[&fmt_hm_dt(o.end)])
             } else {
-                format!(
-                    "Світло має з'явитися {} · через {}",
-                    when_label(o.end, now),
-                    fmt_dur((o.end - now).num_seconds())
+                f(
+                    lang,
+                    "off.detail",
+                    &[&when_label(lang, o.end, now), &fmt_dur(lang, (o.end - now).num_seconds())],
                 )
             };
         }
         PowerState::On => {
             v.state = "on";
-            v.headline = "Світло є".into();
+            v.headline = t(lang, "on.headline");
             v.detail = match st.next_outage {
-                Some(o) => format!(
-                    "Відключення {} · через {}",
-                    when_label(o.start, now),
-                    fmt_dur((o.start - now).num_seconds())
+                Some(o) => f(
+                    lang,
+                    "on.next",
+                    &[&when_label(lang, o.start, now), &fmt_dur(lang, (o.start - now).num_seconds())],
                 ),
-                None => "За відомим графіком відключень більше немає".into(),
+                None => t(lang, "on.none"),
             };
         }
         PowerState::Unknown => {
             v.detail = match &fetch.error {
-                Some(e) => format!("Графік не завантажено: {e}"),
-                None if days.is_empty() => "Завантажую графік…".into(),
-                None => format!("У графіку немає даних для групи {} на сьогодні", settings.group),
+                Some(e) => f(lang, "unk.error", &[e]),
+                None if days.is_empty() => t(lang, "unk.loading"),
+                None => f(lang, "unk.nodata", &[&settings.group]),
             };
-            v.headline = "Немає даних".into();
+            v.headline = t(lang, "unk.headline");
         }
     }
     v
@@ -195,14 +200,14 @@ fn ensure_test_run(state: &AppState, settings: &Settings, now: NaiveDateTime) ->
     o
 }
 
-fn test_day_view(state: &AppState) -> Option<DayView> {
+fn test_day_view(state: &AppState, lang: Lang) -> Option<DayView> {
     let o = (*lock(&state.test_run))?;
     let hms = |t: NaiveDateTime| format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second());
     let mins = |t: NaiveDateTime| (t.hour() * 60 + t.minute()) as u16;
     let (start, end) = (mins(o.start), mins(o.end));
     let label = format!("{}–{}", hms(o.start), hms(o.end));
     Some(DayView {
-        title: "Тест: відключення через 1,5 хв після вибору".into(),
+        title: t(lang, "test.title"),
         intervals: vec![IntervalView { start, end: if end > start { end } else { 1440 }, label: label.clone() }],
         summary: label,
     })
@@ -218,10 +223,12 @@ mod tests {
 
     #[test]
     fn durations() {
-        assert_eq!(fmt_dur(30), "1 хв");
-        assert_eq!(fmt_dur(300), "5 хв");
-        assert_eq!(fmt_dur(3600), "1 год");
-        assert_eq!(fmt_dur(4320), "1 год 12 хв");
-        assert_eq!(fmt_dur(-5), "1 хв");
+        let u = Lang::Uk;
+        assert_eq!(fmt_dur(u, 30), "1 хв");
+        assert_eq!(fmt_dur(u, 300), "5 хв");
+        assert_eq!(fmt_dur(u, 3600), "1 год");
+        assert_eq!(fmt_dur(u, 4320), "1 год 12 хв");
+        assert_eq!(fmt_dur(u, -5), "1 хв");
+        assert_eq!(fmt_dur(Lang::En, 4320), "1 h 12 min");
     }
 }
