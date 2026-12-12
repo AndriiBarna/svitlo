@@ -9,8 +9,10 @@ pub mod notify;
 pub mod parse;
 pub mod status;
 
-pub use model::{fmt_hm, fmt_intervals, is_group, DaySchedule, Interval, DEFAULT_GROUPS};
-pub use status::{compute_status, outages_for_group, Outage, PowerState, Status};
+pub use model::{
+    fmt_hm, fmt_intervals, is_group, is_selectable_group, DaySchedule, Interval, DEFAULT_GROUPS, TEST_GROUP,
+};
+pub use status::{compute_status, outages_for_group, status_from_outages, Outage, PowerState, Status};
 
 use chrono::{NaiveDateTime, Utc};
 
