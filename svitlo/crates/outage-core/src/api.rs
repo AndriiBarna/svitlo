@@ -57,7 +57,7 @@ impl<T> Collection<T> {
     }
 }
 
-fn parse_collection<T: serde::de::DeserializeOwned>(json: &str) -> Result<Vec<T>> {
+pub(crate) fn parse_collection<T: serde::de::DeserializeOwned>(json: &str) -> Result<Vec<T>> {
     serde_json::from_str::<Collection<T>>(json)
         .map(Collection::into_vec)
         .map_err(|e| Error::Parse(format!("неочікувана відповідь сервера ({e}); початок: {}", head(json))))
@@ -68,7 +68,7 @@ fn head(s: &str) -> String {
 }
 
 #[derive(Deserialize, Debug)]
-struct RawCity {
+pub(crate) struct RawCity {
     id: i64,
     name: String,
     otg: Option<RawOtg>,
@@ -78,16 +78,16 @@ struct RawOtg {
     name: String,
 }
 #[derive(Deserialize, Debug)]
-struct RawStreet {
+pub(crate) struct RawStreet {
     id: i64,
     name: String,
 }
 #[derive(Deserialize, Debug)]
 pub(crate) struct RawAccount {
     #[serde(rename = "buildingName")]
-    building_name: String,
+    pub(crate) building_name: String,
     #[serde(rename = "chergGpv")]
-    cherg_gpv: Option<String>,
+    pub(crate) cherg_gpv: Option<String>,
 }
 #[derive(Deserialize, Debug)]
 struct RawMenu {
@@ -99,6 +99,22 @@ struct RawMenuItem {
     name: String,
     #[serde(rename = "rawHtml")]
     raw_html: Option<String>,
+}
+
+pub(crate) fn cities_from_json(json: &str) -> Result<Vec<City>> {
+    let mut v: Vec<City> = parse_collection::<RawCity>(json)?
+        .into_iter()
+        .map(|c| City { id: c.id, name: c.name, otg: c.otg.map(|o| o.name).unwrap_or_default() })
+        .collect();
+    v.sort_by(|a, b| a.name.cmp(&b.name).then(a.otg.cmp(&b.otg)));
+    Ok(v)
+}
+
+pub(crate) fn streets_from_json(json: &str) -> Result<Vec<Street>> {
+    let mut v: Vec<Street> =
+        parse_collection::<RawStreet>(json)?.into_iter().map(|s| Street { id: s.id, name: s.name }).collect();
+    v.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(v)
 }
 
 /// Ключ природного сортування номерів будинків: "2" < "10" < "11-А".
@@ -181,24 +197,14 @@ impl Client {
 
     pub async fn cities(&self) -> Result<Vec<City>> {
         let txt = self.get_text(&format!("{}/pw_cities?pagination=false", self.power_api)).await?;
-        let mut v: Vec<City> = parse_collection::<RawCity>(&txt)?
-            .into_iter()
-            .map(|c| City { id: c.id, name: c.name, otg: c.otg.map(|o| o.name).unwrap_or_default() })
-            .collect();
-        v.sort_by(|a, b| a.name.cmp(&b.name).then(a.otg.cmp(&b.otg)));
-        Ok(v)
+        cities_from_json(&txt)
     }
 
     pub async fn streets(&self, city_id: i64) -> Result<Vec<Street>> {
         let txt = self
             .get_text(&format!("{}/pw_streets?pagination=false&city.id={}", self.power_api, city_id))
             .await?;
-        let mut v: Vec<Street> = parse_collection::<RawStreet>(&txt)?
-            .into_iter()
-            .map(|s| Street { id: s.id, name: s.name })
-            .collect();
-        v.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(v)
+        streets_from_json(&txt)
     }
 
     pub async fn buildings(&self, city_id: i64, street_id: i64) -> Result<Vec<Building>> {
@@ -301,5 +307,8 @@ mod tests {
         assert!(!is_group("6 (48.6Гц)"));
         assert!(!is_group("3."));
         assert!(!is_group("3.1.2"));
+        assert!(is_group("6.1#Пд")); // Тернопільщина
+        assert!(!is_group("6.1#"));
+        assert!(!is_group("#Пд"));
     }
 }
