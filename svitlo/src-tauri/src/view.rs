@@ -2,7 +2,12 @@
 
 use crate::state::{lock, AppState};
 use chrono::{Duration, NaiveDate, NaiveDateTime, Timelike};
-use outage_core::{compute_status, fmt_hm, fmt_intervals, now_kyiv, DaySchedule, PowerState};
+use outage_core::notify::mark_elapsed_leads;
+use outage_core::{
+    compute_status, fmt_hm, fmt_intervals, now_kyiv, status_from_outages, DaySchedule, Outage, PowerState, Status,
+    TEST_GROUP,
+};
+use crate::settings::Settings;
 use serde::Serialize;
 
 #[derive(Serialize, Clone)]
@@ -113,7 +118,11 @@ pub fn build_at(state: &AppState, now: NaiveDateTime) -> StatusView {
         return v;
     }
 
-    v.today = days.iter().find(|d| d.date == today).and_then(|d| day_view(d, &settings.group, today));
+    v.today = if settings.group == TEST_GROUP {
+        test_day_view(state)
+    } else {
+        days.iter().find(|d| d.date == today).and_then(|d| day_view(d, &settings.group, today))
+    };
     v.tomorrow = days
         .iter()
         .find(|d| d.date == today + Duration::days(1))
@@ -125,7 +134,7 @@ pub fn build_at(state: &AppState, now: NaiveDateTime) -> StatusView {
         .max()
         .map(|t| t.format("%H:%M %d.%m").to_string());
 
-    let st = compute_status(&days, &settings.group, now);
+    let st = status_for(state, &settings, &days, now);
     match st.state {
         PowerState::Off => {
             v.state = "off";
@@ -163,6 +172,40 @@ pub fn build_at(state: &AppState, now: NaiveDateTime) -> StatusView {
         }
     }
     v
+}
+
+/// Статус для обраної групи; для тестової — зі штучним відключенням (+90 с … +210 с від вибору).
+pub fn status_for(state: &AppState, settings: &Settings, days: &[DaySchedule], now: NaiveDateTime) -> Status {
+    if settings.group == TEST_GROUP {
+        let o = ensure_test_run(state, settings, now);
+        return status_from_outages(&[o], now, None);
+    }
+    compute_status(days, &settings.group, now)
+}
+
+fn ensure_test_run(state: &AppState, settings: &Settings, now: NaiveDateTime) -> Outage {
+    let mut run = lock(&state.test_run);
+    if let Some(o) = *run {
+        return o;
+    }
+    let o = Outage { start: now + Duration::seconds(90), end: now + Duration::seconds(210) };
+    // пороги, що «вже настали» (30/15/5 хв), вважаємо відправленими — лишається лише 1-хвилинний
+    mark_elapsed_leads(o.start, &settings.leads, now, &mut lock(&state.notified));
+    *run = Some(o);
+    o
+}
+
+fn test_day_view(state: &AppState) -> Option<DayView> {
+    let o = (*lock(&state.test_run))?;
+    let hms = |t: NaiveDateTime| format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second());
+    let mins = |t: NaiveDateTime| (t.hour() * 60 + t.minute()) as u16;
+    let (start, end) = (mins(o.start), mins(o.end));
+    let label = format!("{}–{}", hms(o.start), hms(o.end));
+    Some(DayView {
+        title: "Тест: відключення через 1,5 хв після вибору".into(),
+        intervals: vec![IntervalView { start, end: if end > start { end } else { 1440 }, label: label.clone() }],
+        summary: label,
+    })
 }
 
 fn fmt_hm_dt(t: NaiveDateTime) -> String {
