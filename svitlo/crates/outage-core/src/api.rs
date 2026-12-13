@@ -104,7 +104,9 @@ struct RawMenuItem {
 pub(crate) fn cities_from_json(json: &str) -> Result<Vec<City>> {
     let mut v: Vec<City> = parse_collection::<RawCity>(json)?
         .into_iter()
-        .map(|c| City { id: c.id, name: c.name, otg: c.otg.map(|o| o.name).unwrap_or_default() })
+        // у даних ТОЕ є сотні записів без назви (лише громада, майже без вулиць) — для вибору вони марні
+        .filter(|c| !c.name.trim().is_empty())
+        .map(|c| City { id: c.id, name: c.name.trim().to_string(), otg: c.otg.map(|o| o.name).unwrap_or_default() })
         .collect();
     v.sort_by(|a, b| a.name.cmp(&b.name).then(a.otg.cmp(&b.otg)));
     Ok(v)
@@ -310,5 +312,13 @@ mod tests {
         assert!(is_group("6.1#Пд")); // Тернопільщина
         assert!(!is_group("6.1#"));
         assert!(!is_group("#Пд"));
+    }
+
+    #[test]
+    fn cities_without_name_are_dropped() {
+        let j = r#"[{"id":1,"name":"","otg":{"name":"Гусятинська"}},{"id":2,"name":" ","otg":null},{"id":3,"name":" Буданів ","otg":{"name":"Білобожницька"}}]"#;
+        let v = cities_from_json(j).unwrap();
+        assert_eq!(v.len(), 1);
+        assert_eq!((v[0].id, v[0].name.as_str(), v[0].otg.as_str()), (3, "Буданів", "Білобожницька"));
     }
 }
