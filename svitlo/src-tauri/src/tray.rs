@@ -98,7 +98,13 @@ pub fn update(app: &AppHandle, state: &str, tooltip: &str) {
 #[cfg(windows)]
 fn set_taskbar_icon(w: &tauri::WebviewWindow, state: &str) {
     use std::sync::OnceLock;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIcon, SendMessageW, ICON_BIG, ICON_SMALL, WM_SETICON};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateIcon, IsIconic, IsWindowVisible, SendMessageW, SetClassLongPtrW, ShowWindow, GCLP_HICON, GCLP_HICONSM,
+        ICON_BIG, ICON_SMALL, SW_HIDE, SW_SHOWMINNOACTIVE, SW_SHOWNA, WM_SETICON,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
+    static LAST_IDX: AtomicUsize = AtomicUsize::new(usize::MAX);
 
     static ICONS: OnceLock<[isize; 3]> = OnceLock::new();
     let icons = ICONS.get_or_init(|| {
@@ -130,9 +136,21 @@ fn set_taskbar_icon(w: &tauri::WebviewWindow, state: &str) {
         return;
     }
     if let Ok(hwnd) = w.hwnd() {
+        let hwnd = hwnd.0 as _;
         unsafe {
-            SendMessageW(hwnd.0 as _, WM_SETICON, ICON_BIG as usize, h);
-            SendMessageW(hwnd.0 as _, WM_SETICON, ICON_SMALL as usize, h);
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, h);
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, h);
+            // кнопка на панелі завдань може брати іконку класу вікна — міняємо й її
+            SetClassLongPtrW(hwnd, GCLP_HICON, h);
+            SetClassLongPtrW(hwnd, GCLP_HICONSM, h);
+            // Windows 11 не перемальовує кнопку живцем (оновлюється лише коли вікно ховають і показують знову) —
+            // робимо це самі, але лише коли іконка справді змінилась і вікно вже на екрані
+            let changed = LAST_IDX.swap(idx, AtomicOrdering::SeqCst) != idx;
+            if changed && IsWindowVisible(hwnd) != 0 {
+                let minimized = IsIconic(hwnd) != 0;
+                ShowWindow(hwnd, SW_HIDE);
+                ShowWindow(hwnd, if minimized { SW_SHOWMINNOACTIVE } else { SW_SHOWNA });
+            }
         }
     }
 }
