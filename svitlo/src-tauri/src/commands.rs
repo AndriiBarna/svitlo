@@ -1,11 +1,11 @@
 use crate::engine;
 use crate::i18n::{f, t};
-use crate::settings::{Mode, Region, Settings};
+use crate::settings::{Mode, Region, Settings, SOUNDS};
 use crate::state::{lock, AppState};
 use crate::view::{self, StatusView};
 use outage_core::api::{Building, City, Client, Street};
 use outage_core::toe::ToeClient;
-use outage_core::{is_group, is_selectable_group, DEFAULT_GROUPS, TEST_GROUP};
+use outage_core::{is_group, is_selectable_group, TEST_GROUP};
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -24,6 +24,8 @@ async fn buildings_for(
     match region {
         Region::Lviv => lviv.buildings(city_id, street_id).await,
         Region::Ternopil => toe.buildings(city_id, street_id).await,
+        // у ДТЕК-областях адреси немає: черга обирається вручну
+        Region::Odesa | Region::Dnipro | Region::KyivOblast => Ok(Vec::new()),
     }
 }
 
@@ -36,6 +38,7 @@ pub async fn list_cities(state: S<'_>, region: Region) -> Result<Vec<City>, Stri
     let cities = match region {
         Region::Lviv => lviv.cities().await,
         Region::Ternopil => toe.cities().await,
+        Region::Odesa | Region::Dnipro | Region::KyivOblast => Ok(Vec::new()),
     }
     .map_err(|e| e.to_string())?;
     lock(&state.cities).insert(region, cities.clone());
@@ -48,6 +51,7 @@ pub async fn list_streets(state: S<'_>, region: Region, city_id: i64) -> Result<
     match region {
         Region::Lviv => lviv.streets(city_id).await,
         Region::Ternopil => toe.streets(city_id).await,
+        Region::Odesa | Region::Dnipro | Region::KyivOblast => Ok(Vec::new()),
     }
     .map_err(|e| e.to_string())
 }
@@ -64,14 +68,27 @@ pub async fn list_buildings(
         .map_err(|e| e.to_string())
 }
 
-/// Список черг для ручного вибору: типові + ті, що реально є в завантаженому графіку.
+/// Ключ природного сортування черг: "2.1" < "10.1" < "11.2"; незрозумілі — в кінець.
+fn group_sort_key(g: &str) -> (u32, u32, String) {
+    let mut it = g.split('#').next().unwrap_or(g).split('.').map(|p| p.parse::<u32>().ok());
+    match (it.next().flatten(), it.next().flatten()) {
+        (Some(a), Some(b)) => (a, b, g.to_string()),
+        _ => (u32::MAX, u32::MAX, g.to_string()),
+    }
+}
+
+/// Список черг для ручного вибору: типові для області + ті, що реально є в завантаженому графіку
+/// (кеш береться лише якщо він належить цій самій області).
 #[tauri::command]
-pub fn list_groups(state: S<'_>) -> Vec<String> {
-    let mut set: BTreeSet<String> = DEFAULT_GROUPS.iter().map(|s| s.to_string()).collect();
-    for d in lock(&state.schedules).iter() {
-        set.extend(d.groups.keys().cloned());
+pub fn list_groups(state: S<'_>, region: Region) -> Vec<String> {
+    let mut set: BTreeSet<String> = region.default_groups().into_iter().collect();
+    if lock(&state.settings).region == region {
+        for d in lock(&state.schedules).iter() {
+            set.extend(d.groups.keys().filter(|g| g.as_str() != TEST_GROUP).cloned());
+        }
     }
     let mut v: Vec<String> = set.into_iter().collect();
+    v.sort_by_cached_key(|g| group_sort_key(g));
     v.push(TEST_GROUP.to_string()); // службова група для перевірки сповіщень
     v
 }
@@ -92,13 +109,16 @@ pub fn refresh_now(state: S<'_>) {
     state.wake.notify_one();
 }
 
+/// Тестове сповіщення. `sound`: ім'я звуку з випадаючого списку (для прослуховування ще до збереження);
+/// без значення береться збережений у налаштуваннях. Порожній рядок — без звуку.
 #[tauri::command]
-pub fn test_notification(app: AppHandle, state: S<'_>) {
-    let (lang, sound) = {
+pub fn test_notification(app: AppHandle, state: S<'_>, sound: Option<String>) {
+    let (lang, saved) = {
         let s = lock(&state.settings);
         (s.lang, s.sound.clone())
     };
-    let sound = if sound.is_empty() { None } else { Some(sound.as_str()) };
+    let chosen = sound.filter(|s| SOUNDS.contains(&s.as_str())).unwrap_or(saved);
+    let sound = if chosen.is_empty() { None } else { Some(chosen.as_str()) };
     engine::send(&app, &t(lang, "n.test.title"), &t(lang, "n.test.body"), sound);
 }
 
@@ -199,4 +219,16 @@ pub async fn save_settings(
     state.force_fetch.store(true, Ordering::SeqCst);
     state.wake.notify_one();
     Ok(view::build(&state))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::group_sort_key;
+
+    #[test]
+    fn groups_sort_numerically() {
+        let mut v: Vec<String> = ["10.1", "2.1", "1.1", "18.1", "11.2", "3.2", "3.1", "6.1#Пд"].iter().map(|s| s.to_string()).collect();
+        v.sort_by_cached_key(|g| group_sort_key(g));
+        assert_eq!(v, ["1.1", "2.1", "3.1", "3.2", "6.1#Пд", "10.1", "11.2", "18.1"]);
+    }
 }
