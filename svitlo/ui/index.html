@@ -60,8 +60,12 @@
       <select id="region">
         <option value="lviv" data-i18n="region_lviv">Львівська область</option>
         <option value="ternopil" data-i18n="region_ternopil">Тернопільська область</option>
+        <option value="odesa" data-i18n="region_odesa">Одеська область</option>
+        <option value="dnipro" data-i18n="region_dnipro">Дніпропетровська область</option>
+        <option value="kyiv_oblast" data-i18n="region_kyiv_oblast">Київська область</option>
       </select>
     </label>
+    <p id="region-hint" class="hint" hidden></p>
 
     <div class="segmented" id="mode-switch" role="tablist">
       <button data-mode="address" class="active" data-i18n="mode_address">За адресою</button>
@@ -105,7 +109,10 @@
     <label class="check"><input type="checkbox" id="notify-state"> <span data-i18n="notify_state">Сповіщати про початок і кінець відключення</span></label>
     <label class="field">
       <span data-i18n="sound">Звук сповіщень про відключення</span>
-      <select id="sound"></select>
+      <div class="sound-row">
+        <select id="sound"></select>
+        <button id="btn-sound" type="button" class="ghost" data-i18n-title="sound_play" title="Прослухати звук">▶</button>
+      </div>
     </label>
 
     <h3 data-i18n="check_h">Перевірка графіка</h3>
