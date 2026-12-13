@@ -98,16 +98,27 @@ pub fn update(app: &AppHandle, state: &str, tooltip: &str) {
 #[cfg(windows)]
 fn set_taskbar_icon(w: &tauri::WebviewWindow, state: &str) {
     use std::sync::OnceLock;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL, WM_SETICON,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIcon, SendMessageW, ICON_BIG, ICON_SMALL, WM_SETICON};
 
     static ICONS: OnceLock<[isize; 3]> = OnceLock::new();
     let icons = ICONS.get_or_init(|| {
-        let make = |bytes: &'static [u8]| unsafe {
-            CreateIconFromResourceEx(bytes.as_ptr(), bytes.len() as u32, 1, 0x0003_0000, 0, 0, 0) as isize
+        // PNG → піксели → HICON (CreateIconFromResourceEx з «сирим» PNG повертав 0 і іконка не мінялась)
+        let make = |bytes: &'static [u8]| -> isize {
+            let Ok(img) = Image::from_bytes(bytes) else { return 0 };
+            let (w, h) = (img.width() as usize, img.height() as usize);
+            let mut bgra = img.rgba().to_vec();
+            for px in bgra.chunks_exact_mut(4) {
+                px.swap(0, 2); // RGBA → BGRA
+            }
+            let and_mask = vec![0u8; w * h];
+            let h_icon = unsafe { CreateIcon(0 as _, w as i32, h as i32, 1, 32, and_mask.as_ptr(), bgra.as_ptr()) };
+            h_icon as isize
         };
-        [make(ICON_ON), make(ICON_OFF), make(ICON_UNKNOWN)]
+        let r = [make(ICON_ON), make(ICON_OFF), make(ICON_UNKNOWN)];
+        if r.contains(&0) {
+            eprintln!("[tray] не вдалося створити іконку панелі завдань: {r:?}");
+        }
+        r
     });
     let idx = match state {
         "on" => 0,
