@@ -133,3 +133,6 @@ button:disabled { opacity: .55; cursor: default; }
 
 button.danger { color: #d64545; border-color: color-mix(in srgb, #d64545 45%, transparent); margin-top: 6px; }
 button.danger:hover { background: color-mix(in srgb, #d64545 12%, transparent); }
+.sound-row { display: flex; gap: 6px; align-items: stretch; }
+.sound-row select { flex: 1; min-width: 0; }
+.sound-row button { padding: 0 12px; }
