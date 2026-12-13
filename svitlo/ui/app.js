@@ -8,6 +8,9 @@ const $ = (id) => document.getElementById(id);
 const DICT = {
   uk: {
     region: "Область", region_lviv: "Львівська область", region_ternopil: "Тернопільська область",
+    region_odesa: "Одеська область", region_dnipro: "Дніпропетровська область", region_kyiv_oblast: "Київська область",
+    hint_queue: "Для цієї області обирається лише черга — адреса не потрібна. Свою чергу можна дізнатися на сайті ДТЕК за адресою.",
+    hint_addr: "Для цієї області графік доступний лише за адресою.",
     refresh: "Оновити", refresh_title: "Перевірити графік зараз", settings: "Налаштування",
     mode_address: "За адресою", mode_manual: "Вручну (черга)",
     city_label: "Населений пункт", city_label_opt: "Населений пункт (необов'язково)",
@@ -24,7 +27,7 @@ const DICT = {
     cancel: "Скасувати", save: "Зберегти",
     snd_: "Без звуку", snd_Default: "Стандартний Windows", snd_IM: "Повідомлення (IM)", snd_Mail: "Пошта",
     snd_Reminder: "Нагадування", snd_SMS: "SMS", snd_Alarm: "Сигнал 1", snd_Alarm2: "Сигнал 2",
-    snd_Call: "Дзвінок 1", snd_Call2: "Дзвінок 2",
+    snd_Call: "Дзвінок 1", snd_Call2: "Дзвінок 2", sound_play: "Прослухати звук",
     nothing_found: "Нічого не знайдено", no_outages_sched: "Відключень не заплановано",
     chip_test: "Тест", chip_group: "Черга {0}", today: "Сьогодні", tomorrow: "Завтра",
     no_today: "Немає даних про графік на сьогодні", no_tomorrow: "Графік на завтра ще не опубліковано",
@@ -42,6 +45,9 @@ const DICT = {
   },
   en: {
     region: "Region", region_lviv: "Lviv region", region_ternopil: "Ternopil region",
+    region_odesa: "Odesa region", region_dnipro: "Dnipropetrovsk region", region_kyiv_oblast: "Kyiv region",
+    hint_queue: "Only the group is chosen for this region — no address needed. You can find your group on the DTEK website by address.",
+    hint_addr: "In this region the schedule is only available by address.",
     refresh: "Refresh", refresh_title: "Check the schedule now", settings: "Settings",
     mode_address: "By address", mode_manual: "Manual (group)",
     city_label: "Locality", city_label_opt: "Locality (optional)",
@@ -58,7 +64,7 @@ const DICT = {
     cancel: "Cancel", save: "Save",
     snd_: "No sound", snd_Default: "Windows default", snd_IM: "Message (IM)", snd_Mail: "Mail",
     snd_Reminder: "Reminder", snd_SMS: "SMS", snd_Alarm: "Alarm 1", snd_Alarm2: "Alarm 2",
-    snd_Call: "Ring 1", snd_Call2: "Ring 2",
+    snd_Call: "Ring 1", snd_Call2: "Ring 2", sound_play: "Play sound",
     nothing_found: "Nothing found", no_outages_sched: "No outages scheduled",
     chip_test: "Test", chip_group: "Group {0}", today: "Today", tomorrow: "Tomorrow",
     no_today: "No schedule data for today", no_tomorrow: "Tomorrow's schedule is not published yet",
@@ -358,15 +364,36 @@ function setMode(mode) {
 
 const region = () => (draft && draft.region) || "lviv";
 
-/** Тернопільщина: графік видається лише за адресою, тож ручний режим там недоступний. */
+const MANUAL_ONLY = new Set(["odesa", "dnipro", "kyiv_oblast"]); // ДТЕК: лише черга, без адреси
+const ADDRESS_ONLY = new Set(["ternopil"]); // графік видається лише за адресою
+
+/** Підлаштовує екран до області: який спосіб вибору доступний і яка підказка. */
 function applyRegionUi() {
   const r = region();
+  const manualOnly = MANUAL_ONLY.has(r);
+  const addrOnly = ADDRESS_ONLY.has(r);
   $("region").value = r;
-  $("mode-switch").hidden = r === "ternopil";
-  if (r === "ternopil" && draft.mode !== "address") setMode("address");
+  $("mode-switch").hidden = manualOnly || addrOnly;
+  if (addrOnly && draft.mode !== "address") setMode("address");
+  if (manualOnly && draft.mode !== "manual") setMode("manual");
+  $("city").closest("label").hidden = manualOnly;
+  const key = manualOnly ? "hint_queue" : addrOnly ? "hint_addr" : "";
+  $("region-hint").hidden = !key;
+  $("region-hint").textContent = key ? T(key) : "";
+}
+
+/** Список черг для ручного вибору в поточній області; вибір зберігається, якщо така черга є. */
+async function loadGroups(selected) {
+  const groups = await invoke("list_groups", { region: region() });
+  const gsel = $("group");
+  const keep = selected || gsel.value;
+  gsel.replaceChildren();
+  for (const g of groups) gsel.appendChild(new Option(g === "TEST" ? T("test_opt") : g, g));
+  gsel.value = groups.includes(keep) ? keep : groups.includes("3.1") ? "3.1" : groups[0];
 }
 
 async function ensureCities() {
+  if (MANUAL_ONLY.has(region())) return; // у ДТЕК-областях немає списку населених пунктів
   if (citiesRegion !== region()) {
     cities = [];
     cityItems = [];
@@ -487,15 +514,9 @@ function fillSounds(current) {
 async function openSettings() {
   setError("");
   showView("settings");
-  const [s, groups] = await Promise.all([invoke("get_settings"), invoke("list_groups")]);
+  const s = await invoke("get_settings");
   draft = { ...s };
-
-  const gsel = $("group");
-  gsel.replaceChildren();
-  for (const g of groups) {
-    gsel.appendChild(new Option(g === "TEST" ? T("test_opt") : g, g));
-  }
-  gsel.value = groups.includes(s.group) ? s.group : groups.includes("3.1") ? "3.1" : groups[0];
+  await loadGroups(s.group);
 
   fillSounds(s.sound);
   $("notify-state").checked = s.notifyState;
@@ -610,7 +631,17 @@ async function save() {
 $("btn-settings").onclick = openSettings;
 $("btn-cancel").onclick = () => showView("status");
 $("btn-save").onclick = save;
-$("btn-test").onclick = () => invoke("test_notification");
+$("btn-test").onclick = () => invoke("test_notification", { sound: $("sound").value });
+// прослуховування: кнопка ▶ і автоматично при виборі зі списку (з паузою, щоб стрілки ↑↓ не засипали сповіщеннями)
+let soundTimer = 0;
+function previewSound() {
+  const snd = $("sound").value;
+  clearTimeout(soundTimer);
+  if (!snd) return; // «Без звуку» — нічого відтворювати
+  soundTimer = setTimeout(() => invoke("test_notification", { sound: snd }), 300);
+}
+$("btn-sound").onclick = previewSound;
+$("sound").addEventListener("change", previewSound);
 $("btn-uninstall").onclick = async () => {
   if (!window.confirm(T("uninstall_confirm"))) return;
   try {
@@ -626,6 +657,7 @@ $("lang").addEventListener("change", async () => {
   applyI18n();
   fillSounds();
   setMode(draft.mode);
+  applyRegionUi();
   renderLeads();
   showResolved();
   const gsel = $("group");
@@ -641,7 +673,7 @@ $("region").addEventListener("change", async () => {
   cityCombo.set("");
   resetStreets();
   applyRegionUi();
-  await ensureCities();
+  await Promise.all([loadGroups(), ensureCities()]);
 });
 $("btn-refresh").onclick = async (ev) => {
   const b = ev.currentTarget;
