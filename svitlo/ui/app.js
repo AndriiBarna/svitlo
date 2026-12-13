@@ -405,7 +405,14 @@ async function ensureCities() {
   try {
     citiesRegion = region();
     cities = await invoke("list_cities", { region: citiesRegion });
-    cityItems = cities.map((c) => ({ label: cityLabel(c), alt: c.name, data: c }));
+    const seen = new Map();
+    cities.forEach((c) => seen.set(cityLabel(c), (seen.get(cityLabel(c)) || 0) + 1));
+    // однойменні пункти в одній громаді розрізняємо за id
+    cityItems = cities.map((c) => ({
+      label: seen.get(cityLabel(c)) > 1 ? `${cityLabel(c)} [${c.id}]` : cityLabel(c),
+      alt: c.name,
+      data: c,
+    }));
   } catch (e) {
     citiesError = String(e);
   } finally {
@@ -538,7 +545,8 @@ async function openSettings() {
   await ensureCities();
   if (s.cityId) {
     const c = cities.find((x) => x.id === s.cityId);
-    cityCombo.set(c ? cityLabel(c) : s.cityName);
+    const ci = cityItems.find((it) => it.data.id === s.cityId);
+    cityCombo.set(ci ? ci.label : c ? cityLabel(c) : s.cityName);
     if (s.mode === "address") {
       await loadStreets(s.cityId);
       if (s.streetId) {
