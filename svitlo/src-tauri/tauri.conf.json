@@ -16,6 +16,8 @@
         "height": 680,
         "minWidth": 380,
         "minHeight": 560,
+        "maxWidth": 500,
+        "maxHeight": 820,
         "resizable": true,
         "maximizable": false,
         "visible": false,
