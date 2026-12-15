@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const DICT = {
   uk: {
     region: "Область", region_lviv: "Львівська область", region_ternopil: "Тернопільська область",
-    region_odesa: "Одеська область", region_dnipro: "Дніпропетровська область", region_kyiv_oblast: "Київська область",
+    region_odesa: "Одеська область", region_dnipro: "Дніпропетровська область", region_kyiv_oblast: "Київська область", region_kyiv: "м. Київ",
     hint_queue: "Для цієї області обирається лише черга — адреса не потрібна. Свою чергу можна дізнатися на сайті ДТЕК за адресою.",
     hint_addr: "Для цієї області графік доступний лише за адресою.",
     refresh: "Оновити", refresh_title: "Перевірити графік зараз", settings: "Налаштування",
@@ -45,7 +45,7 @@ const DICT = {
   },
   en: {
     region: "Region", region_lviv: "Lviv region", region_ternopil: "Ternopil region",
-    region_odesa: "Odesa region", region_dnipro: "Dnipropetrovsk region", region_kyiv_oblast: "Kyiv region",
+    region_odesa: "Odesa region", region_dnipro: "Dnipropetrovsk region", region_kyiv_oblast: "Kyiv region", region_kyiv: "Kyiv city",
     hint_queue: "Only the group is chosen for this region — no address needed. You can find your group on the DTEK website by address.",
     hint_addr: "In this region the schedule is only available by address.",
     refresh: "Refresh", refresh_title: "Check the schedule now", settings: "Settings",
@@ -364,7 +364,7 @@ function setMode(mode) {
 
 const region = () => (draft && draft.region) || "lviv";
 
-const MANUAL_ONLY = new Set(["odesa", "dnipro", "kyiv_oblast"]); // ДТЕК: лише черга, без адреси
+const MANUAL_ONLY = new Set(["odesa", "dnipro", "kyiv_oblast", "kyiv"]); // ДТЕК: лише черга, без адреси
 const ADDRESS_ONLY = new Set(["ternopil"]); // графік видається лише за адресою
 
 /** Підлаштовує екран до області: який спосіб вибору доступний і яка підказка. */
