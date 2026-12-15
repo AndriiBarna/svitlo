@@ -82,7 +82,7 @@ async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
             }
             _ => Err(outage_core::Error::Config(t(s.lang, "e.toe_addr"))),
         },
-        Region::Odesa | Region::Dnipro | Region::KyivOblast => match s.region.dtek_url() {
+        Region::Odesa | Region::Dnipro | Region::KyivOblast | Region::Kyiv => match s.region.dtek_url() {
             Some(url) => dtek.schedules(url).await,
             None => Err(outage_core::Error::Empty),
         },
