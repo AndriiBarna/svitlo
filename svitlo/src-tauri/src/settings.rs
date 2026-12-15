@@ -18,6 +18,8 @@ pub enum Region {
     Dnipro,
     #[serde(rename = "kyiv_oblast")]
     KyivOblast,
+    #[serde(rename = "kyiv")]
+    Kyiv,
 }
 
 impl Region {
@@ -27,6 +29,7 @@ impl Region {
             Region::Odesa => Some("https://www.dtek-oem.com.ua/ua/shutdowns"),
             Region::Dnipro => Some("https://www.dtek-dnem.com.ua/ua/shutdowns"),
             Region::KyivOblast => Some("https://www.dtek-krem.com.ua/ua/shutdowns"),
+            Region::Kyiv => Some("https://www.dtek-kem.com.ua/ua/shutdowns"),
             Region::Lviv | Region::Ternopil => None,
         }
     }
@@ -44,6 +47,7 @@ impl Region {
             Region::Odesa => "region.odesa",
             Region::Dnipro => "region.dnipro",
             Region::KyivOblast => "region.kyiv_oblast",
+            Region::Kyiv => "region.kyiv",
         }
     }
 
@@ -51,6 +55,8 @@ impl Region {
     pub fn default_groups(self) -> Vec<String> {
         match self {
             Region::Dnipro => (1..=18).map(|n| format!("{n}.1")).collect(),
+            // у Києві (ДТЕК КЕМ) 60 черг: GPV1.1 … GPV60.1
+            Region::Kyiv => (1..=60).map(|n| format!("{n}.1")).collect(),
             _ => DEFAULT_GROUPS.iter().map(|g| g.to_string()).collect(),
         }
     }
@@ -220,6 +226,9 @@ mod tests {
         assert_eq!(serde_json::from_str::<Region>("\"odesa\"").unwrap(), Region::Odesa);
         assert_eq!(Region::Dnipro.default_groups().len(), 18);
         assert_eq!(Region::Odesa.default_groups().len(), 12);
+        assert_eq!(Region::Kyiv.default_groups().len(), 60);
+        assert_eq!(serde_json::to_string(&Region::Kyiv).unwrap(), "\"kyiv\"");
+        assert!(Region::Kyiv.manual_only());
         assert!(Region::Lviv.dtek_url().is_none() && !Region::Ternopil.manual_only());
     }
 }
