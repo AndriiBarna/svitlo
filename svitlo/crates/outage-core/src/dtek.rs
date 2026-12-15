@@ -210,6 +210,17 @@ if (DisconSchedule.fact.data[key] == undefined) { }
     }
 
     #[test]
+    fn kyiv_city_has_sixty_groups() {
+        // ДТЕК КЕМ: GPV1.1 … GPV60.1, лише коди yes/no/first/second
+        let groups: Vec<String> = (1..=60).map(|n| format!("\"GPV{n}.1\":{{\"1\":\"no\",\"2\":\"first\",\"3\":\"yes\"}}")).collect();
+        let j = format!(r#"{{"data":{{"1797112800":{{{}}}}},"update":"15.12.2026 07:14"}}"#, groups.join(","));
+        let d = parse_fact(&j).unwrap();
+        assert_eq!(d[0].groups.len(), 60);
+        assert_eq!(d[0].groups["60.1"], vec![iv(0, 90)]);
+        assert_eq!(d[0].updated_at.unwrap().to_string(), "2026-12-15 07:14:00");
+    }
+
+    #[test]
     fn extraction_skips_non_assignments() {
         // згадка в умові та у читанні поля не мають збивати пошук
         let html = r#"x DisconSchedule.fact.data[1] y; if (DisconSchedule.fact == null) {} DisconSchedule.fact = {"data":{"1797112800":{"GPV1.1":{"1":"no"}}},"s":"}{\"}"}"#;
