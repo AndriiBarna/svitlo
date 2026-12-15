@@ -25,7 +25,7 @@ async fn buildings_for(
         Region::Lviv => lviv.buildings(city_id, street_id).await,
         Region::Ternopil => toe.buildings(city_id, street_id).await,
         // у ДТЕК-областях адреси немає: черга обирається вручну
-        Region::Odesa | Region::Dnipro | Region::KyivOblast => Ok(Vec::new()),
+        Region::Odesa | Region::Dnipro | Region::KyivOblast | Region::Kyiv => Ok(Vec::new()),
     }
 }
 
@@ -38,7 +38,7 @@ pub async fn list_cities(state: S<'_>, region: Region) -> Result<Vec<City>, Stri
     let cities = match region {
         Region::Lviv => lviv.cities().await,
         Region::Ternopil => toe.cities().await,
-        Region::Odesa | Region::Dnipro | Region::KyivOblast => Ok(Vec::new()),
+        Region::Odesa | Region::Dnipro | Region::KyivOblast | Region::Kyiv => Ok(Vec::new()),
     }
     .map_err(|e| e.to_string())?;
     lock(&state.cities).insert(region, cities.clone());
@@ -51,7 +51,7 @@ pub async fn list_streets(state: S<'_>, region: Region, city_id: i64) -> Result<
     match region {
         Region::Lviv => lviv.streets(city_id).await,
         Region::Ternopil => toe.streets(city_id).await,
-        Region::Odesa | Region::Dnipro | Region::KyivOblast => Ok(Vec::new()),
+        Region::Odesa | Region::Dnipro | Region::KyivOblast | Region::Kyiv => Ok(Vec::new()),
     }
     .map_err(|e| e.to_string())
 }
