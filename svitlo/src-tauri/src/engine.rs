@@ -72,13 +72,16 @@ fn fetch_due(state: &AppState) -> bool {
 }
 
 async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
-    let (client, toe, dtek, ztoe, zoe, coe) = (
+    let (client, toe, dtek, ztoe, zoe, coe, moe, roe, hoe) = (
         state.client.clone(),
         state.toe.clone(),
         state.dtek.clone(),
         state.ztoe.clone(),
         state.zoe.clone(),
         state.coe.clone(),
+        state.moe.clone(),
+        state.roe.clone(),
+        state.hoe.clone(),
     );
     let s = lock(&state.settings).clone();
     let res = match s.region {
@@ -103,6 +106,18 @@ async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
         },
         Region::Cherkasy => match s.region.coe_url() {
             Some(url) => coe.schedules(url).await,
+            None => Err(outage_core::Error::Empty),
+        },
+        Region::Mykolaiv => match s.region.moe_url() {
+            Some(url) => moe.schedules(url).await,
+            None => Err(outage_core::Error::Empty),
+        },
+        Region::Rivne => match s.region.roe_url() {
+            Some(url) => roe.schedules(url).await,
+            None => Err(outage_core::Error::Empty),
+        },
+        Region::Khmelnytskyi => match s.region.hoe_url() {
+            Some(url) => hoe.schedules(url).await,
             None => Err(outage_core::Error::Empty),
         },
     };
