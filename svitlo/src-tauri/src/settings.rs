@@ -20,6 +20,8 @@ pub enum Region {
     KyivOblast,
     #[serde(rename = "kyiv")]
     Kyiv,
+    #[serde(rename = "zhytomyr")]
+    Zhytomyr,
 }
 
 impl Region {
@@ -30,13 +32,21 @@ impl Region {
             Region::Dnipro => Some("https://www.dtek-dnem.com.ua/ua/shutdowns"),
             Region::KyivOblast => Some("https://www.dtek-krem.com.ua/ua/shutdowns"),
             Region::Kyiv => Some("https://www.dtek-kem.com.ua/ua/shutdowns"),
-            Region::Lviv | Region::Ternopil => None,
+            Region::Lviv | Region::Ternopil | Region::Zhytomyr => None,
+        }
+    }
+
+    /// Сторінка графіка Житомиробленерго (HTML-таблиця); `None` для інших областей.
+    pub fn ztoe_url(self) -> Option<&'static str> {
+        match self {
+            Region::Zhytomyr => Some("https://www.ztoe.com.ua/unhooking-search.php"),
+            _ => None,
         }
     }
 
     /// Область, де графік однаковий для всіх адрес і користувач сам обирає чергу.
     pub fn manual_only(self) -> bool {
-        self.dtek_url().is_some()
+        self.dtek_url().is_some() || self.ztoe_url().is_some()
     }
 
     /// Ключ i18n з назвою області.
@@ -48,6 +58,7 @@ impl Region {
             Region::Dnipro => "region.dnipro",
             Region::KyivOblast => "region.kyiv_oblast",
             Region::Kyiv => "region.kyiv",
+            Region::Zhytomyr => "region.zhytomyr",
         }
     }
 
@@ -230,5 +241,9 @@ mod tests {
         assert_eq!(serde_json::to_string(&Region::Kyiv).unwrap(), "\"kyiv\"");
         assert!(Region::Kyiv.manual_only());
         assert!(Region::Lviv.dtek_url().is_none() && !Region::Ternopil.manual_only());
+        assert_eq!(serde_json::to_string(&Region::Zhytomyr).unwrap(), "\"zhytomyr\"");
+        assert!(Region::Zhytomyr.manual_only() && Region::Zhytomyr.dtek_url().is_none());
+        assert!(Region::Zhytomyr.ztoe_url().unwrap().contains("ztoe.com.ua"));
+        assert_eq!(Region::Zhytomyr.default_groups().len(), 12);
     }
 }
