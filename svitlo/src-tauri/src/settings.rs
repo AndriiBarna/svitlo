@@ -26,6 +26,12 @@ pub enum Region {
     Zaporizhzhia,
     #[serde(rename = "cherkasy")]
     Cherkasy,
+    #[serde(rename = "mykolaiv")]
+    Mykolaiv,
+    #[serde(rename = "rivne")]
+    Rivne,
+    #[serde(rename = "khmelnytskyi")]
+    Khmelnytskyi,
 }
 
 impl Region {
@@ -36,7 +42,7 @@ impl Region {
             Region::Dnipro => Some("https://www.dtek-dnem.com.ua/ua/shutdowns"),
             Region::KyivOblast => Some("https://www.dtek-krem.com.ua/ua/shutdowns"),
             Region::Kyiv => Some("https://www.dtek-kem.com.ua/ua/shutdowns"),
-            Region::Lviv | Region::Ternopil | Region::Zhytomyr | Region::Zaporizhzhia | Region::Cherkasy => None,
+            Region::Lviv | Region::Ternopil | Region::Zhytomyr | Region::Zaporizhzhia | Region::Cherkasy | Region::Mykolaiv | Region::Rivne | Region::Khmelnytskyi => None,
         }
     }
 
@@ -64,9 +70,36 @@ impl Region {
         }
     }
 
+    /// Корінь сайту Миколаївобленерго (JSON-API графіка); `None` для інших областей.
+    pub fn moe_url(self) -> Option<&'static str> {
+        match self {
+            Region::Mykolaiv => Some("https://off.energy.mk.ua"),
+            _ => None,
+        }
+    }
+
+    /// Корінь сайту Рівнеобленерго (таблиця на сторінці «Відключення»); `None` для інших областей.
+    pub fn roe_url(self) -> Option<&'static str> {
+        match self {
+            Region::Rivne => Some("https://www.roe.vsei.ua"),
+            _ => None,
+        }
+    }
+
+    /// Корінь сайту Хмельницькобленерго (графіки — у дописах «Прогноз ГПВ»); `None` для інших областей.
+    pub fn hoe_url(self) -> Option<&'static str> {
+        match self {
+            Region::Khmelnytskyi => Some("https://hoe.com.ua"),
+            _ => None,
+        }
+    }
+
     /// Область, де графік однаковий для всіх адрес і користувач сам обирає чергу.
     pub fn manual_only(self) -> bool {
         self.dtek_url().is_some() || self.ztoe_url().is_some() || self.zoe_url().is_some() || self.coe_url().is_some()
+            || self.moe_url().is_some()
+            || self.roe_url().is_some()
+            || self.hoe_url().is_some()
     }
 
     /// Ключ i18n з назвою області.
@@ -81,6 +114,9 @@ impl Region {
             Region::Zhytomyr => "region.zhytomyr",
             Region::Zaporizhzhia => "region.zaporizhzhia",
             Region::Cherkasy => "region.cherkasy",
+            Region::Mykolaiv => "region.mykolaiv",
+            Region::Rivne => "region.rivne",
+            Region::Khmelnytskyi => "region.khmelnytskyi",
         }
     }
 
@@ -273,5 +309,15 @@ mod tests {
         assert_eq!(serde_json::to_string(&Region::Cherkasy).unwrap(), "\"cherkasy\"");
         assert!(Region::Cherkasy.manual_only() && Region::Cherkasy.coe_url().unwrap().contains("cherkasyoblenergo"));
         assert_eq!(Region::Cherkasy.default_groups().len(), 12);
+        assert_eq!(serde_json::to_string(&Region::Mykolaiv).unwrap(), "\"mykolaiv\"");
+        assert_eq!(serde_json::to_string(&Region::Rivne).unwrap(), "\"rivne\"");
+        assert_eq!(serde_json::to_string(&Region::Khmelnytskyi).unwrap(), "\"khmelnytskyi\"");
+        assert!(Region::Mykolaiv.manual_only() && Region::Mykolaiv.moe_url().unwrap().contains("energy.mk.ua"));
+        assert!(Region::Rivne.manual_only() && Region::Rivne.roe_url().unwrap().contains("roe.vsei.ua"));
+        assert!(Region::Khmelnytskyi.manual_only() && Region::Khmelnytskyi.hoe_url().unwrap().contains("hoe.com.ua"));
+        assert!(!Region::Lviv.manual_only() && Region::Lviv.moe_url().is_none());
+        for r in [Region::Mykolaiv, Region::Rivne, Region::Khmelnytskyi] {
+            assert_eq!(r.default_groups().len(), 12);
+        }
     }
 }
