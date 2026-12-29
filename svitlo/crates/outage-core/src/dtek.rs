@@ -125,10 +125,24 @@ pub(crate) fn parse_fact(json: &str) -> Result<Vec<DaySchedule>> {
 
 /// Розбирає HTML сторінки відключень ДТЕК.
 pub fn parse_page(html: &str) -> Result<Vec<DaySchedule>> {
-    let json = extract_fact(html).ok_or_else(|| {
-        Error::Parse("на сторінці ДТЕК немає графіка (її верстку змінено або доступ обмежено)".into())
-    })?;
+    let Some(json) = extract_fact(html) else {
+        if emergency_notice(html) {
+            return Err(Error::Config(
+                "ДТЕК зараз не публікує графік: діють екстрені відключення, графіки не діють. Він з'явиться тут, щойно його опублікують.".into(),
+            ));
+        }
+        return Err(Error::Parse("на сторінці ДТЕК немає графіка (її верстку змінено або доступ обмежено)".into()));
+    };
     parse_fact(json)
+}
+
+/// Чи сказано на сторінці, що діють екстрені відключення й графіки не застосовуються
+/// («За наказом НЕК Укренерго введені екстрені відключення… Графіки відключень при цьому не діють»).
+fn emergency_notice(html: &str) -> bool {
+    let tag = regex::Regex::new(r"(?s)<[^>]*>").unwrap();
+    let text = tag.replace_all(html, " ").replace("&nbsp;", " ").replace('\u{a0}', " ").to_lowercase();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.contains("графіки відключень при цьому не діють")
 }
 
 #[derive(Clone)]
@@ -168,6 +182,18 @@ mod tests {
 
     fn iv(s: u16, e: u16) -> Interval {
         Interval { start: s, end: e }
+    }
+
+    #[test]
+    fn emergency_page_gives_clear_message() {
+        let html = "<html><body><div class=\"note\">Шановні клієнти! За наказом НЕК Укренерго введені екстрені відключення електроенергії. \
+            Графіки&nbsp;відключень при цьому <b>не діють</b>.</div></body></html>";
+        match parse_page(html) {
+            Err(Error::Config(m)) => assert!(m.contains("екстрені відключення")),
+            other => panic!("очікувалась Config, а не {other:?}"),
+        }
+        // без згадки про екстрені відключення лишається загальна помилка розбору
+        assert!(matches!(parse_page("<html>порожньо</html>"), Err(Error::Parse(_))));
     }
 
     /// Справжній фрагмент даних сторінки (дві черги Київської області, 13.12.2026), решта сторінки скорочена.
