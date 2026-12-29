@@ -4,6 +4,7 @@
 //! Усі часи в графіках — київські (naive), тому для "зараз" використовуйте [`now_kyiv`].
 
 pub mod api;
+pub mod coe;
 pub mod dtek;
 pub mod zoe;
 pub mod ztoe;
