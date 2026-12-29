@@ -24,6 +24,8 @@ pub enum Region {
     Zhytomyr,
     #[serde(rename = "zaporizhzhia")]
     Zaporizhzhia,
+    #[serde(rename = "cherkasy")]
+    Cherkasy,
 }
 
 impl Region {
@@ -34,7 +36,7 @@ impl Region {
             Region::Dnipro => Some("https://www.dtek-dnem.com.ua/ua/shutdowns"),
             Region::KyivOblast => Some("https://www.dtek-krem.com.ua/ua/shutdowns"),
             Region::Kyiv => Some("https://www.dtek-kem.com.ua/ua/shutdowns"),
-            Region::Lviv | Region::Ternopil | Region::Zhytomyr | Region::Zaporizhzhia => None,
+            Region::Lviv | Region::Ternopil | Region::Zhytomyr | Region::Zaporizhzhia | Region::Cherkasy => None,
         }
     }
 
@@ -54,9 +56,17 @@ impl Region {
         }
     }
 
+    /// Корінь сайту Черкасиобленерго (графіки — у новинах); `None` для інших областей.
+    pub fn coe_url(self) -> Option<&'static str> {
+        match self {
+            Region::Cherkasy => Some("https://www.cherkasyoblenergo.com"),
+            _ => None,
+        }
+    }
+
     /// Область, де графік однаковий для всіх адрес і користувач сам обирає чергу.
     pub fn manual_only(self) -> bool {
-        self.dtek_url().is_some() || self.ztoe_url().is_some() || self.zoe_url().is_some()
+        self.dtek_url().is_some() || self.ztoe_url().is_some() || self.zoe_url().is_some() || self.coe_url().is_some()
     }
 
     /// Ключ i18n з назвою області.
@@ -70,6 +80,7 @@ impl Region {
             Region::Kyiv => "region.kyiv",
             Region::Zhytomyr => "region.zhytomyr",
             Region::Zaporizhzhia => "region.zaporizhzhia",
+            Region::Cherkasy => "region.cherkasy",
         }
     }
 
@@ -259,5 +270,8 @@ mod tests {
         assert_eq!(serde_json::to_string(&Region::Zaporizhzhia).unwrap(), "\"zaporizhzhia\"");
         assert!(Region::Zaporizhzhia.manual_only() && Region::Zaporizhzhia.zoe_url().unwrap().contains("zoe.com.ua"));
         assert_eq!(Region::Zaporizhzhia.default_groups().len(), 12);
+        assert_eq!(serde_json::to_string(&Region::Cherkasy).unwrap(), "\"cherkasy\"");
+        assert!(Region::Cherkasy.manual_only() && Region::Cherkasy.coe_url().unwrap().contains("cherkasyoblenergo"));
+        assert_eq!(Region::Cherkasy.default_groups().len(), 12);
     }
 }
