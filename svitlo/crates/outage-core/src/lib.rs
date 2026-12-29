@@ -6,6 +6,9 @@
 pub mod api;
 pub mod coe;
 pub mod dtek;
+pub mod hoe;
+pub mod moe;
+pub mod roe;
 pub mod zoe;
 pub mod ztoe;
 pub mod model;
