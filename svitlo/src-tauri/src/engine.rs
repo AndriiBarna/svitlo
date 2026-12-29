@@ -72,7 +72,7 @@ fn fetch_due(state: &AppState) -> bool {
 }
 
 async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
-    let (client, toe, dtek) = (state.client.clone(), state.toe.clone(), state.dtek.clone());
+    let (client, toe, dtek, ztoe) = (state.client.clone(), state.toe.clone(), state.dtek.clone(), state.ztoe.clone());
     let s = lock(&state.settings).clone();
     let res = match s.region {
         Region::Lviv => client.schedules().await,
@@ -84,6 +84,10 @@ async fn fetch_now(app: &AppHandle, state: &Arc<AppState>) {
         },
         Region::Odesa | Region::Dnipro | Region::KyivOblast | Region::Kyiv => match s.region.dtek_url() {
             Some(url) => dtek.schedules(url).await,
+            None => Err(outage_core::Error::Empty),
+        },
+        Region::Zhytomyr => match s.region.ztoe_url() {
+            Some(url) => ztoe.schedules(url).await,
             None => Err(outage_core::Error::Empty),
         },
     };
