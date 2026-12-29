@@ -3,6 +3,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use crate::settings::Region;
 use outage_core::api::{City, Client};
 use outage_core::dtek::DtekClient;
+use outage_core::ztoe::ZtoeClient;
 use outage_core::toe::ToeClient;
 use outage_core::notify::Notified;
 use outage_core::{DaySchedule, Outage};
@@ -31,6 +32,7 @@ pub struct AppState {
     pub client: Client,
     pub toe: ToeClient,
     pub dtek: DtekClient,
+    pub ztoe: ZtoeClient,
     pub settings: Mutex<Settings>,
     pub schedules: Mutex<Vec<DaySchedule>>,
     pub notified: Mutex<Notified>,
@@ -56,6 +58,7 @@ impl AppState {
             client: Client::new()?,
             toe: ToeClient::new()?,
             dtek: DtekClient::new()?,
+            ztoe: ZtoeClient::new()?,
             dir,
             settings: Mutex::new(settings),
             schedules: Mutex::new(schedules),
