@@ -66,6 +66,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "region.kyiv_oblast" => ("Київська область", "Kyiv region"),
         "region.kyiv" => ("м. Київ", "Kyiv city"),
         "region.zhytomyr" => ("Житомирська область", "Zhytomyr region"),
+        "region.zaporizhzhia" => ("Запорізька область", "Zaporizhzhia region"),
         "addr.manual_city" => ("{0}, черга обрана вручну", "{0}, group chosen manually"),
         // --- трей ---
         "tray.open" => ("Відкрити", "Open"),
