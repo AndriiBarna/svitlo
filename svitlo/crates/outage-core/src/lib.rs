@@ -5,6 +5,7 @@
 
 pub mod api;
 pub mod dtek;
+pub mod zoe;
 pub mod ztoe;
 pub mod model;
 pub mod notify;
