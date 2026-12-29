@@ -22,6 +22,8 @@ pub enum Region {
     Kyiv,
     #[serde(rename = "zhytomyr")]
     Zhytomyr,
+    #[serde(rename = "zaporizhzhia")]
+    Zaporizhzhia,
 }
 
 impl Region {
@@ -32,7 +34,7 @@ impl Region {
             Region::Dnipro => Some("https://www.dtek-dnem.com.ua/ua/shutdowns"),
             Region::KyivOblast => Some("https://www.dtek-krem.com.ua/ua/shutdowns"),
             Region::Kyiv => Some("https://www.dtek-kem.com.ua/ua/shutdowns"),
-            Region::Lviv | Region::Ternopil | Region::Zhytomyr => None,
+            Region::Lviv | Region::Ternopil | Region::Zhytomyr | Region::Zaporizhzhia => None,
         }
     }
 
@@ -44,9 +46,17 @@ impl Region {
         }
     }
 
+    /// Сторінка графіка Запоріжжяобленерго (стрічка записів); `None` для інших областей.
+    pub fn zoe_url(self) -> Option<&'static str> {
+        match self {
+            Region::Zaporizhzhia => Some("https://www.zoe.com.ua/outage/"),
+            _ => None,
+        }
+    }
+
     /// Область, де графік однаковий для всіх адрес і користувач сам обирає чергу.
     pub fn manual_only(self) -> bool {
-        self.dtek_url().is_some() || self.ztoe_url().is_some()
+        self.dtek_url().is_some() || self.ztoe_url().is_some() || self.zoe_url().is_some()
     }
 
     /// Ключ i18n з назвою області.
@@ -59,6 +69,7 @@ impl Region {
             Region::KyivOblast => "region.kyiv_oblast",
             Region::Kyiv => "region.kyiv",
             Region::Zhytomyr => "region.zhytomyr",
+            Region::Zaporizhzhia => "region.zaporizhzhia",
         }
     }
 
@@ -245,5 +256,8 @@ mod tests {
         assert!(Region::Zhytomyr.manual_only() && Region::Zhytomyr.dtek_url().is_none());
         assert!(Region::Zhytomyr.ztoe_url().unwrap().contains("ztoe.com.ua"));
         assert_eq!(Region::Zhytomyr.default_groups().len(), 12);
+        assert_eq!(serde_json::to_string(&Region::Zaporizhzhia).unwrap(), "\"zaporizhzhia\"");
+        assert!(Region::Zaporizhzhia.manual_only() && Region::Zaporizhzhia.zoe_url().unwrap().contains("zoe.com.ua"));
+        assert_eq!(Region::Zaporizhzhia.default_groups().len(), 12);
     }
 }
