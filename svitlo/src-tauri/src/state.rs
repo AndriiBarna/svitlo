@@ -4,6 +4,9 @@ use crate::settings::Region;
 use outage_core::api::{City, Client};
 use outage_core::dtek::DtekClient;
 use outage_core::coe::CoeClient;
+use outage_core::hoe::HoeClient;
+use outage_core::moe::MoeClient;
+use outage_core::roe::RoeClient;
 use outage_core::zoe::ZoeClient;
 use outage_core::ztoe::ZtoeClient;
 use outage_core::toe::ToeClient;
@@ -37,6 +40,9 @@ pub struct AppState {
     pub ztoe: ZtoeClient,
     pub zoe: ZoeClient,
     pub coe: CoeClient,
+    pub moe: MoeClient,
+    pub roe: RoeClient,
+    pub hoe: HoeClient,
     pub settings: Mutex<Settings>,
     pub schedules: Mutex<Vec<DaySchedule>>,
     pub notified: Mutex<Notified>,
@@ -65,6 +71,9 @@ impl AppState {
             ztoe: ZtoeClient::new()?,
             zoe: ZoeClient::new()?,
             coe: CoeClient::new()?,
+            moe: MoeClient::new()?,
+            roe: RoeClient::new()?,
+            hoe: HoeClient::new()?,
             dir,
             settings: Mutex::new(settings),
             schedules: Mutex::new(schedules),
